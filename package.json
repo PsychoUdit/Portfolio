@@ -10,5 +10,11 @@
     "dev": "npm --prefix PortfolioSite run dev",
     "build": "npm --prefix PortfolioSite run build",
     "preview": "npm --prefix PortfolioSite run preview"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "lucide-react": "^1.83.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2"
   }
 }

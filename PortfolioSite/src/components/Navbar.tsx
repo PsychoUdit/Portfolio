@@ -1,0 +1,146 @@
+import React, { useEffect, useState } from 'react';
+import { Menu, Moon, Sun, X } from 'lucide-react';
+import { PROFILE } from '../data/portfolioData';
+
+interface NavbarProps {
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
+  onContactClick: () => void;
+}
+
+const NAV_LINKS = [
+  { label: 'Work', href: '#projects' },
+  { label: 'What I Do', href: '#services' },
+  { label: 'About', href: '#about' },
+  { label: 'Contact', href: '#contact' }
+];
+
+export function Navbar({ theme, onToggleTheme, onContactClick }: NavbarProps) {
+  const [scrolled, setScrolled] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => setScrolled(window.scrollY > 16);
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const handleGetInTouch = () => {
+    setMobileOpen(false);
+    onContactClick();
+  };
+
+  return (
+    <header
+      className={`sticky top-0 z-40 border-b transition-colors duration-200 ${
+        scrolled
+          ? 'border-stone-200/90 bg-[#FAF8F5]/92 backdrop-blur-md dark:border-white/[0.08] dark:bg-[#12100E]/92'
+          : 'border-stone-200/60 bg-[#FAF8F5]/80 backdrop-blur-sm dark:border-white/[0.06] dark:bg-[#12100E]/80'
+      }`}
+    >
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-6">
+        {/* Left: UC wordmark */}
+        <a
+          href="#home"
+          aria-label="Udit Chouhan Home"
+          className="font-display text-xl font-bold tracking-tight text-[#1C1917] transition-colors hover:text-[#B07E49] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4A574] dark:text-[#F5F0EA] dark:hover:text-[#D4A574] whitespace-nowrap shrink-0"
+        >
+          {PROFILE.monogram}
+        </a>
+
+        {/* Center/Right Navigation + Controls */}
+        <div className="flex items-center gap-6 lg:gap-8">
+          <nav aria-label="Primary navigation" className="hidden items-center gap-7 md:flex">
+            {NAV_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className="relative py-1 text-sm font-medium text-stone-600 transition-colors duration-150 hover:text-[#1C1917] after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:w-0 after:bg-[#B07E49] after:transition-all after:duration-200 hover:after:w-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4A574] dark:text-[#B8ADA2] dark:hover:text-[#F5F0EA] dark:after:bg-[#D4A574] whitespace-nowrap shrink-0"
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-700 transition-colors duration-150 hover:border-stone-300 hover:text-[#1C1917] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] dark:border-white/[0.1] dark:bg-[#1B1815] dark:text-[#D9CFC4] dark:hover:border-[#D4A574]/40 dark:hover:text-[#F5F0EA] cursor-pointer"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleGetInTouch}
+              className="hidden min-h-[40px] items-center rounded-lg bg-[#D4A574] px-4 py-2 text-sm font-semibold text-[#14110E] transition-colors duration-150 hover:bg-[#E0B483] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] md:inline-flex whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Get in Touch
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileOpen((prev) => !prev)}
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-nav-menu"
+              aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-700 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] md:hidden dark:border-white/[0.1] dark:bg-[#1B1815] dark:text-[#F5F0EA] dark:hover:bg-[#24201C] cursor-pointer"
+            >
+              {mobileOpen ? (
+                <X className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Drawer */}
+      {mobileOpen ? (
+        <nav
+          id="mobile-nav-menu"
+          aria-label="Mobile navigation"
+          className="border-t border-stone-200 bg-[#FAF8F5] px-6 py-4 md:hidden dark:border-white/[0.08] dark:bg-[#161310]"
+        >
+          <div className="flex flex-col gap-1">
+            {NAV_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={() => setMobileOpen(false)}
+                className="flex min-h-[44px] items-center rounded-lg px-2 text-base font-medium text-stone-700 transition-colors hover:bg-stone-200/60 hover:text-[#1C1917] dark:text-[#D9CFC4] dark:hover:bg-white/[0.05] dark:hover:text-[#F5F0EA]"
+              >
+                {link.label}
+              </a>
+            ))}
+            <button
+              type="button"
+              onClick={handleGetInTouch}
+              className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#D4A574] px-4 py-2.5 text-sm font-semibold text-[#14110E] transition-colors hover:bg-[#E0B483] cursor-pointer"
+            >
+              Get in Touch
+            </button>
+          </div>
+        </nav>
+      ) : null}
+    </header>
+  );
+}
