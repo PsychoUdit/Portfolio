@@ -56,7 +56,7 @@ export const PROFILE = {
   intro:
     'I build clean, fast websites and custom web apps—from restaurant QR menus and clinic queue systems to business landing pages. Based in Indore, India.',
   location: 'Indore, India',
-  email: 'Uditchouhan30102004@gmail.com',
+  email: 'Udit301024@gmail.com',
   phoneDisplay: '+91 6265119262',
   phoneHref: 'tel:+916265119262',
   githubUrl: 'https://github.com/PsychoUdit',
@@ -65,7 +65,7 @@ export const PROFILE = {
   portraitSrc: '/PFP.jpg',
   aboutBio:
     "I'm Udit, a BCA graduate and full-stack web developer based in Indore. I enjoy turning practical, everyday problems—like messy clinic queues or paper restaurant menus—into simple, reliable web apps. Outside of coding, you'll usually find me skateboarding, dancing, or listening to hip-hop and podcasts.",
-  hobbies: ['Skateboarding', 'Dancing', 'Travelling', 'Hip-Hop & Pop', 'Podcasts']
+  hobbies: ['Skateboarding', 'Dancing', 'Traveling', 'Hip-Hop & Pop', 'Podcasts']
 } as const;
 
 export const PROJECT_FILTERS: { id: ProjectCategory; label: string }[] = [
