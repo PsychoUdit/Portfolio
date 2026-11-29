@@ -240,4 +240,90 @@ export function computeCardMotion(
   };
 }
 
+export function computePageScrollProgress(
+  scrollY: number,
+  scrollHeight: number,
+  viewportHeight: number
+): number {
+  const maxScroll = scrollHeight - viewportHeight;
+  if (maxScroll <= 0) {
+    return 0;
+  }
+  return clamp(scrollY / maxScroll, 0, 1);
+}
+
+export function computeEasedHorizontalProgress(
+  rawProgress: number,
+  edgeDwell = 0.07
+): number {
+  const clamped = clamp(rawProgress, 0, 1);
+  const safeDwell = clamp(edgeDwell, 0, 0.25);
+  const span = 1 - safeDwell * 2;
+  if (span <= 0) {
+    return clamped;
+  }
+  if (clamped <= safeDwell) {
+    return 0;
+  }
+  if (clamped >= 1 - safeDwell) {
+    return 1;
+  }
+
+  const normalized = (clamped - safeDwell) / span;
+  // Blend linear (65%) with smoothstep (35%) for cushioned entry/exit without sluggish mid-track feel
+  const smoothstep = normalized * normalized * (3 - 2 * normalized);
+  return clamp(normalized * 0.65 + smoothstep * 0.35, 0, 1);
+}
+
+export interface SectionAnchorOffset {
+  id: string;
+  top: number;
+}
+
+export function resolveActiveSectionId(
+  sections: ReadonlyArray<SectionAnchorOffset>,
+  activationOffset: number
+): string {
+  if (sections.length === 0) {
+    return '';
+  }
+
+  let activeId = sections[0].id;
+  for (const section of sections) {
+    if (section.top <= activationOffset) {
+      activeId = section.id;
+    } else {
+      break;
+    }
+  }
+  return activeId;
+}
+
+export interface CategorySwitchScrollParams {
+  currentWindowScrollY: number;
+  outerTopInViewport: number;
+  stickyTopOffset: number;
+}
+
+/**
+ * When the user is scrolled partway through the sticky horizontal pin
+ * (`outerTopInViewport < stickyTopOffset`), switching filter categories can
+ * shrink the outer pin wrapper height and jolt the viewport down past the
+ * section. Returning the exact pin start Y lets the caller align scroll
+ * instantaneously with 0px visual shift before the wrapper resizes.
+ */
+export function computeCategorySwitchScrollTarget({
+  currentWindowScrollY,
+  outerTopInViewport,
+  stickyTopOffset
+}: CategorySwitchScrollParams): number | null {
+  if (outerTopInViewport >= stickyTopOffset - 1) {
+    return null;
+  }
+  const outerPageTop = currentWindowScrollY + outerTopInViewport;
+  return Math.max(0, Math.round(outerPageTop - stickyTopOffset));
+}
+
+
+
 

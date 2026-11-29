@@ -76,7 +76,7 @@ export function ProjectModal({ project, onClose }: ProjectModalProps) {
         </div>
 
         {/* Scrollable Body */}
-        <div className="overflow-y-auto px-6 py-6">
+        <div data-lenis-prevent className="overflow-y-auto px-6 py-6">
           <div className="aspect-[16/9] w-full overflow-hidden rounded-xl border border-stone-200 bg-stone-100 dark:border-white/[0.08] dark:bg-[#12100E]">
             <SafeImage
               src={project.image}

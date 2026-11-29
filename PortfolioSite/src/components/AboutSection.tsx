@@ -1,21 +1,19 @@
 import React from 'react';
 import { PROFILE } from '../data/portfolioData';
+import { RevealOnScroll } from './RevealOnScroll';
 
 export function AboutSection() {
   return (
-    <section
-      id="about"
-      className="border-t border-stone-200 py-20 lg:py-24 dark:border-white/[0.08]"
-    >
+    <section id="about" className="pt-6 pb-20 lg:pt-8 lg:pb-24">
       <div className="mx-auto max-w-6xl px-6">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-12">
-          <div className="lg:col-span-4">
+          <RevealOnScroll className="lg:col-span-4">
             <h2 className="font-display text-3xl font-bold tracking-tight text-[#1C1917] sm:text-4xl dark:text-[#F5F0EA]">
               A Little More About Me
             </h2>
-          </div>
+          </RevealOnScroll>
 
-          <div className="lg:col-span-8">
+          <RevealOnScroll delayMs={80} className="lg:col-span-8">
             <p className="max-w-2xl text-base leading-relaxed text-stone-700 sm:text-lg dark:text-[#D9CFC4]">
               {PROFILE.aboutBio}
             </p>
@@ -37,7 +35,7 @@ export function AboutSection() {
                 ))}
               </p>
             </div>
-          </div>
+          </RevealOnScroll>
         </div>
       </div>
     </section>

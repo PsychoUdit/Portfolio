@@ -12,6 +12,7 @@ import {
   type ContactValidationErrors,
   type SentMessageRecord
 } from '../utils/portfolioLogic';
+import { RevealOnScroll } from './RevealOnScroll';
 
 const STORAGE_KEY = 'udit-portfolio-sent-messages';
 
@@ -98,14 +99,11 @@ export function ContactSection() {
   };
 
   return (
-    <section
-      id="contact"
-      className="border-t border-stone-200 pt-20 pb-12 lg:pt-24 dark:border-white/[0.08]"
-    >
+    <section id="contact" className="pt-6 pb-12 lg:pt-8">
       <div className="mx-auto max-w-6xl px-6">
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
           {/* Left Column: Direct Contact Details & Copy Controls */}
-          <div className="lg:col-span-5">
+          <RevealOnScroll className="lg:col-span-5">
             <h2 className="font-display text-3xl font-bold tracking-tight text-[#1C1917] sm:text-4xl dark:text-[#F5F0EA]">
               Let&apos;s Work Together
             </h2>
@@ -213,10 +211,10 @@ export function ContactSection() {
                 </div>
               </div>
             </div>
-          </div>
+          </RevealOnScroll>
 
           {/* Right Column: Low-Friction Contact Form */}
-          <div className="lg:col-span-7">
+          <RevealOnScroll delayMs={80} className="lg:col-span-7">
             <div className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8 dark:border-white/[0.08] dark:bg-[#1A1714]">
               {lastSent ? (
                 <div role="status" aria-live="polite" className="py-4">
@@ -419,7 +417,7 @@ export function ContactSection() {
                 </form>
               )}
             </div>
-          </div>
+          </RevealOnScroll>
         </div>
 
         {/* Clean Footer */}

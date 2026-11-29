@@ -4,18 +4,26 @@ import { PROFILE } from '../data/portfolioData';
 
 interface NavbarProps {
   theme: 'dark' | 'light';
+  activeSection: string;
+  progressBarRef: React.RefObject<HTMLDivElement>;
   onToggleTheme: () => void;
   onContactClick: () => void;
 }
 
 const NAV_LINKS = [
-  { label: 'Work', href: '#projects' },
-  { label: 'What I Do', href: '#services' },
-  { label: 'About', href: '#about' },
-  { label: 'Contact', href: '#contact' }
+  { label: 'Work', href: '#projects', matches: ['projects'] },
+  { label: 'What I Do', href: '#services', matches: ['services', 'skills', 'experience'] },
+  { label: 'About', href: '#about', matches: ['about'] },
+  { label: 'Contact', href: '#contact', matches: ['contact'] }
 ];
 
-export function Navbar({ theme, onToggleTheme, onContactClick }: NavbarProps) {
+export function Navbar({
+  theme,
+  activeSection,
+  progressBarRef,
+  onToggleTheme,
+  onContactClick
+}: NavbarProps) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -62,15 +70,23 @@ export function Navbar({ theme, onToggleTheme, onContactClick }: NavbarProps) {
         {/* Center/Right Navigation + Controls */}
         <div className="flex items-center gap-6 lg:gap-8">
           <nav aria-label="Primary navigation" className="hidden items-center gap-7 md:flex">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="relative py-1 text-sm font-medium text-stone-600 transition-colors duration-150 hover:text-[#1C1917] after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:w-0 after:bg-[#B07E49] after:transition-all after:duration-200 hover:after:w-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4A574] dark:text-[#B8ADA2] dark:hover:text-[#F5F0EA] dark:after:bg-[#D4A574] whitespace-nowrap shrink-0"
-              >
-                {link.label}
-              </a>
-            ))}
+            {NAV_LINKS.map((link) => {
+              const isActive = link.matches.includes(activeSection);
+              return (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  aria-current={isActive ? 'true' : undefined}
+                  className={`relative py-1 text-sm font-medium transition-colors duration-150 after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:bg-[#B07E49] after:transition-all after:duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4A574] dark:after:bg-[#D4A574] whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'text-[#9A6B3B] after:w-full dark:text-[#D4A574]'
+                      : 'text-stone-600 after:w-0 hover:text-[#1C1917] hover:after:w-full dark:text-[#B8ADA2] dark:hover:text-[#F5F0EA]'
+                  }`}
+                >
+                  {link.label}
+                </a>
+              );
+            })}
           </nav>
 
           <div className="flex items-center gap-2.5 shrink-0">
@@ -113,6 +129,19 @@ export function Navbar({ theme, onToggleTheme, onContactClick }: NavbarProps) {
         </div>
       </div>
 
+      {/* Page Scroll Progress Hairline */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-[-1px] h-[2px] overflow-hidden"
+      >
+        <div
+          ref={progressBarRef}
+          data-testid="page-scroll-progress"
+          className="h-full w-full origin-left bg-[#B07E49] will-change-transform dark:bg-[#D4A574]"
+          style={{ transform: 'scaleX(0)' }}
+        />
+      </div>
+
       {/* Mobile Drawer */}
       {mobileOpen ? (
         <nav
@@ -121,16 +150,24 @@ export function Navbar({ theme, onToggleTheme, onContactClick }: NavbarProps) {
           className="border-t border-stone-200 bg-[#FAF8F5] px-6 py-4 md:hidden dark:border-white/[0.08] dark:bg-[#161310]"
         >
           <div className="flex flex-col gap-1">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                onClick={() => setMobileOpen(false)}
-                className="flex min-h-[44px] items-center rounded-lg px-2 text-base font-medium text-stone-700 transition-colors hover:bg-stone-200/60 hover:text-[#1C1917] dark:text-[#D9CFC4] dark:hover:bg-white/[0.05] dark:hover:text-[#F5F0EA]"
-              >
-                {link.label}
-              </a>
-            ))}
+            {NAV_LINKS.map((link) => {
+              const isActive = link.matches.includes(activeSection);
+              return (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setMobileOpen(false)}
+                  aria-current={isActive ? 'true' : undefined}
+                  className={`flex min-h-[44px] items-center rounded-lg px-2 text-base font-medium transition-colors ${
+                    isActive
+                      ? 'bg-[#D4A574]/12 text-[#9A6B3B] dark:text-[#D4A574]'
+                      : 'text-stone-700 hover:bg-stone-200/60 hover:text-[#1C1917] dark:text-[#D9CFC4] dark:hover:bg-white/[0.05] dark:hover:text-[#F5F0EA]'
+                  }`}
+                >
+                  {link.label}
+                </a>
+              );
+            })}
             <button
               type="button"
               onClick={handleGetInTouch}

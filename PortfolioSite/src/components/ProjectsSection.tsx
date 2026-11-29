@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Code2, ExternalLink } from 'lucide-react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Code2, ExternalLink } from 'lucide-react';
 import {
   MORE_GITHUB_REPOS,
   PROFILE,
@@ -11,21 +11,43 @@ import {
 import {
   clamp,
   computeCardMotion,
+  computeCategorySwitchScrollTarget,
+  computeEasedHorizontalProgress,
   computeStickyHorizontalScroll,
   computeTrackFocusX,
   computeWindowScrollForHorizontalTrack,
   filterProjectsByCategory
 } from '../utils/portfolioLogic';
 import { SafeImage } from './SafeImage';
+import { RevealOnScroll } from './RevealOnScroll';
 
 interface ProjectsSectionProps {
   onSelectProject: (project: ProjectItem) => void;
+  onSmoothScrollToY?: (y: number, options?: { immediate?: boolean }) => void;
 }
 
 const STICKY_TOP_OFFSET = 64; // Matches h-16 (64px) sticky Navbar
+const PIN_EDGE_DWELL = 0.07; // Cushioned breathing scroll-break on entry and exit
+const TAB_EXIT_MS = 125; // Brief crossfade-out before swapping cards
 
-export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
+export function ProjectsSection({
+  onSelectProject,
+  onSmoothScrollToY
+}: ProjectsSectionProps) {
   const [activeCategory, setActiveCategory] = useState<ProjectCategory>('all');
+  const [displayedCategory, setDisplayedCategory] = useState<ProjectCategory>('all');
+  const [isSwitchingCategory, setIsSwitchingCategory] = useState(false);
+  const [transitionCycle, setTransitionCycle] = useState(0);
+
+  const [tabIndicator, setTabIndicator] = useState({
+    left: 0,
+    top: 0,
+    width: 0,
+    height: 0,
+    ready: false,
+    animate: false
+  });
+
   const [scrollMetrics, setScrollMetrics] = useState({
     stickyHeight: 0,
     pinDistance: 0,
@@ -39,6 +61,10 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
   const innerRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const progressFillRef = useRef<HTMLDivElement>(null);
+  const filterGroupRef = useRef<HTMLDivElement>(null);
+  const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const hasMeasuredTabRef = useRef(false);
+  const switchTimerRef = useRef<number | null>(null);
   const cardRefs = useRef<(HTMLElement | null)[]>([]);
   const imageParallaxRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -55,8 +81,126 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
   });
 
   const visibleProjects = useMemo(
-    () => filterProjectsByCategory(PROJECTS, activeCategory),
-    [activeCategory]
+    () => filterProjectsByCategory(PROJECTS, displayedCategory),
+    [displayedCategory]
+  );
+
+  // Measure active filter button to drive smooth 2D gliding indicator (row on desktop, 2x2 grid on mobile)
+  const measureActiveTab = useCallback((shouldAnimate: boolean) => {
+    const activeBtn = tabButtonRefs.current[activeCategory];
+    if (!activeBtn) {
+      return;
+    }
+    setTabIndicator((prev) => {
+      const nextLeft = activeBtn.offsetLeft;
+      const nextTop = activeBtn.offsetTop;
+      const nextWidth = activeBtn.offsetWidth;
+      const nextHeight = activeBtn.offsetHeight;
+      const animate = shouldAnimate && hasMeasuredTabRef.current;
+      hasMeasuredTabRef.current = true;
+      if (
+        prev.ready &&
+        prev.left === nextLeft &&
+        prev.top === nextTop &&
+        prev.width === nextWidth &&
+        prev.height === nextHeight &&
+        prev.animate === animate
+      ) {
+        return prev;
+      }
+      return {
+        left: nextLeft,
+        top: nextTop,
+        width: nextWidth,
+        height: nextHeight,
+        ready: true,
+        animate
+      };
+    });
+  }, [activeCategory]);
+
+  useLayoutEffect(() => {
+    measureActiveTab(true);
+  }, [measureActiveTab]);
+
+  useEffect(() => {
+    const handleResize = () => measureActiveTab(false);
+    window.addEventListener('resize', handleResize);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && filterGroupRef.current) {
+      observer = new ResizeObserver(() => measureActiveTab(false));
+      observer.observe(filterGroupRef.current);
+    }
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      observer?.disconnect();
+    };
+  }, [measureActiveTab]);
+
+  useEffect(() => {
+    return () => {
+      if (switchTimerRef.current !== null) {
+        window.clearTimeout(switchTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSelectCategory = useCallback(
+    (nextCategory: ProjectCategory) => {
+      if (nextCategory === activeCategory) {
+        return;
+      }
+
+      // Immediately start sliding the active tab indicator
+      setActiveCategory(nextCategory);
+
+      if (switchTimerRef.current !== null) {
+        window.clearTimeout(switchTimerRef.current);
+        switchTimerRef.current = null;
+      }
+
+      const commitCategorySwap = () => {
+        // Anchor scroll to pin start with 0px visual jump before outer height changes
+        const outerEl = outerRef.current;
+        if (outerEl) {
+          const anchorY = computeCategorySwitchScrollTarget({
+            currentWindowScrollY: window.scrollY,
+            outerTopInViewport: outerEl.getBoundingClientRect().top,
+            stickyTopOffset: scrollMetrics.stickyTop
+          });
+          if (anchorY !== null) {
+            syncSourceRef.current = 'track';
+            expectedWindowScrollYRef.current = anchorY;
+            if (onSmoothScrollToY) {
+              onSmoothScrollToY(anchorY, { immediate: true });
+            } else {
+              window.scrollTo({ top: anchorY, behavior: 'instant' as ScrollBehavior });
+            }
+          }
+        }
+
+        setDisplayedCategory(nextCategory);
+        setActiveIndex(1);
+        setTransitionCycle((prev) => prev + 1);
+        setIsSwitchingCategory(false);
+      };
+
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+      if (reducedMotion) {
+        commitCategorySwap();
+        return;
+      }
+
+      setIsSwitchingCategory(true);
+      switchTimerRef.current = window.setTimeout(() => {
+        switchTimerRef.current = null;
+        commitCategorySwap();
+      }, TAB_EXIT_MS);
+    },
+    [activeCategory, scrollMetrics.stickyTop, onSmoothScrollToY]
   );
 
   const applyCardAnimations = useCallback((progress: number) => {
@@ -68,6 +212,7 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
     const reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const hasOverflow = trackEl.scrollWidth - trackEl.clientWidth > 8;
 
     const trackRect = trackEl.getBoundingClientRect();
     const focusX = computeTrackFocusX(trackRect.left, trackRect.width, progress);
@@ -78,7 +223,7 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
       }
       const imgWrapEl = imageParallaxRefs.current[index];
 
-      if (reducedMotion) {
+      if (reducedMotion || !hasOverflow) {
         cardEl.style.transform = '';
         cardEl.style.opacity = '';
         if (imgWrapEl) {
@@ -141,7 +286,8 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
         : Math.max(0, window.innerHeight - contentH);
 
     setScrollMetrics((prev) => {
-      const nextPin = canPin ? maxH : 0;
+      // Extra 15% travel accommodates the cushioned entry & exit dwell scroll-breaks
+      const nextPin = canPin ? Math.round(maxH * 1.15) : 0;
       if (
         prev.stickyHeight === stickyH &&
         prev.pinDistance === nextPin &&
@@ -231,12 +377,15 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
         return;
       }
 
-      const { progress, targetScrollLeft } = computeStickyHorizontalScroll({
+      const { progress: rawProgress } = computeStickyHorizontalScroll({
         outerTopInViewport: outerEl.getBoundingClientRect().top,
         stickyTopOffset: stickyTop,
         pinDistance,
         maxHorizontalScroll
       });
+
+      const easedProgress = computeEasedHorizontalProgress(rawProgress, PIN_EDGE_DWELL);
+      const targetScrollLeft = easedProgress * maxHorizontalScroll;
 
       if (Math.abs(trackEl.scrollLeft - targetScrollLeft) > 0.5) {
         syncSourceRef.current = 'window';
@@ -244,7 +393,7 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
         trackEl.scrollLeft = targetScrollLeft;
       }
 
-      updateProgressIndicators(progress);
+      updateProgressIndicators(easedProgress);
     };
 
     const handleWindowScroll = () => {
@@ -349,14 +498,45 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
     });
   };
 
+  const stepProject = (direction: -1 | 1) => {
+    const total = visibleProjects.length;
+    const trackEl = trackRef.current;
+    const outerEl = outerRef.current;
+    if (total <= 1 || !trackEl || !outerEl) {
+      return;
+    }
+
+    const targetIndex = clamp(activeIndex + direction, 1, total);
+    const targetFraction = (targetIndex - 1) / (total - 1);
+    const { pinDistance, maxHorizontalScroll, stickyTop } = scrollMetrics;
+
+    if (pinDistance > 0 && maxHorizontalScroll > 0) {
+      const outerPageTop = window.scrollY + outerEl.getBoundingClientRect().top;
+      const pinStartScrollY = outerPageTop - stickyTop;
+      const rawProgressForStep =
+        PIN_EDGE_DWELL + targetFraction * (1 - PIN_EDGE_DWELL * 2);
+      const targetY = Math.max(0, pinStartScrollY + rawProgressForStep * pinDistance);
+
+      if (onSmoothScrollToY) {
+        onSmoothScrollToY(targetY);
+      } else {
+        window.scrollTo({ top: targetY, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    const maxH = Math.max(0, trackEl.scrollWidth - trackEl.clientWidth);
+    trackEl.scrollTo({
+      left: targetFraction * maxH,
+      behavior: 'smooth'
+    });
+  };
+
   const isPinnedLayout = scrollMetrics.pinDistance > 0;
   const hasHorizontalOverflow = scrollMetrics.maxHorizontalScroll > 8;
 
   return (
-    <section
-      id="projects"
-      className="border-t border-stone-200 dark:border-white/[0.08]"
-    >
+    <section id="projects">
       {/* Vertical-to-Horizontal Scroll Pin Wrapper */}
       <div
         ref={outerRef}
@@ -369,14 +549,12 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
         <div
           ref={stickyRef}
           style={isPinnedLayout ? { top: `${scrollMetrics.stickyTop}px` } : undefined}
-          className={
-            isPinnedLayout
-              ? 'sticky flex min-h-[calc(100dvh-4rem)] flex-col justify-center'
-              : 'py-10 sm:py-14'
-          }
+          className={`${
+            isPinnedLayout ? 'sticky ' : ''
+          }flex min-h-[calc(100dvh-4rem)] flex-col justify-center`}
         >
-          <div ref={innerRef} className="w-full py-3 sm:py-5 lg:py-6">
-            {/* Centered Section Header + Filter Tabs */}
+          <div ref={innerRef} className="w-full py-2 sm:py-4 lg:py-4">
+            {/* Centered Section Header + Animated Category Filter Tabs */}
             <div className="mx-auto w-full max-w-3xl px-6 text-center">
               <h2 className="font-display text-2xl font-bold tracking-tight text-[#1C1917] sm:text-4xl dark:text-[#F5F0EA]">
                 Selected Work
@@ -385,25 +563,47 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
                 Live web apps, admin dashboards, and websites built for clinics, restaurants, travel agencies, and local businesses. Click any card to read how it works.
               </p>
 
-              {/* Interactive Category Filter */}
+              {/* Interactive Category Filter with Smooth Gliding Active Indicator */}
               <div className="mt-3.5 flex justify-center sm:mt-5">
                 <div
+                  ref={filterGroupRef}
                   role="group"
                   aria-label="Filter projects by type"
-                  className="mx-auto grid w-full max-w-md grid-cols-2 items-center gap-1 rounded-lg border border-stone-200 bg-white p-1 sm:inline-flex sm:w-auto sm:max-w-none sm:flex-wrap sm:justify-center dark:border-white/[0.08] dark:bg-[#1B1815]"
+                  className="relative mx-auto grid w-full max-w-md grid-cols-2 items-center gap-1 rounded-lg border border-stone-200 bg-white p-1 sm:inline-flex sm:w-auto sm:max-w-none sm:flex-wrap sm:justify-center dark:border-white/[0.08] dark:bg-[#1B1815]"
                 >
+                  {/* Gliding Warm-Gold Indicator */}
+                  <span
+                    aria-hidden="true"
+                    data-testid="project-filter-indicator"
+                    className={`pointer-events-none absolute top-0 left-0 rounded-md bg-[#D4A574] shadow-xs will-change-transform ${
+                      tabIndicator.ready ? 'opacity-100' : 'opacity-0'
+                    } ${
+                      tabIndicator.animate
+                        ? 'transition-[transform,width,height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+                        : ''
+                    }`}
+                    style={{
+                      width: `${tabIndicator.width}px`,
+                      height: `${tabIndicator.height}px`,
+                      transform: `translate3d(${tabIndicator.left}px, ${tabIndicator.top}px, 0)`
+                    }}
+                  />
+
                   {PROJECT_FILTERS.map((filter) => {
                     const isActive = activeCategory === filter.id;
                     return (
                       <button
                         key={filter.id}
+                        ref={(el) => {
+                          tabButtonRefs.current[filter.id] = el;
+                        }}
                         type="button"
                         aria-pressed={isActive}
-                        onClick={() => setActiveCategory(filter.id)}
-                        className={`inline-flex min-h-[38px] items-center justify-center rounded-md px-3 py-1.5 text-center text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                        onClick={() => handleSelectCategory(filter.id)}
+                        className={`relative z-10 inline-flex min-h-[38px] items-center justify-center rounded-md px-3 py-1.5 text-center text-xs transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] whitespace-nowrap shrink-0 cursor-pointer ${
                           isActive
-                            ? 'bg-[#D4A574] text-[#14110E] font-semibold'
-                            : 'text-stone-600 hover:text-[#1C1917] dark:text-[#B8ADA2] dark:hover:text-[#F5F0EA]'
+                            ? 'font-semibold text-[#14110E]'
+                            : 'font-medium text-stone-600 hover:text-[#1C1917] dark:text-[#B8ADA2] dark:hover:text-[#F5F0EA]'
                         }`}
                       >
                         {filter.label}
@@ -414,7 +614,7 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
               </div>
             </div>
 
-            {/* Horizontally Scrollable Cards Track (starts ~40% centered on desktop, centered on mobile) */}
+            {/* Horizontally Scrollable Cards Track (smooth fade/settle on category switch) */}
             <div
               ref={trackRef}
               data-testid="projects-horizontal-track"
@@ -424,7 +624,13 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
               onPointerLeave={endDrag}
-              className={`no-scrollbar mt-4 flex gap-5 overflow-x-auto py-3 -my-3 sm:mt-6 sm:gap-7 cursor-grab active:cursor-grabbing select-none ${
+              className={`no-scrollbar mt-4 flex gap-5 overflow-x-auto py-3 -my-3 sm:mt-6 sm:gap-7 select-none transition-[opacity,transform] duration-150 ease-out will-change-[opacity,transform] ${
+                hasHorizontalOverflow ? 'cursor-grab active:cursor-grabbing' : ''
+              } ${
+                isSwitchingCategory
+                  ? 'opacity-0 translate-y-1.5 pointer-events-none'
+                  : 'opacity-100 translate-y-0'
+              } ${
                 visibleProjects.length <= 2
                   ? 'px-[max(1.5rem,calc(50vw-166px))] md:justify-center md:px-6'
                   : 'pl-[max(1.5rem,calc(50vw-166px))] pr-[max(1.5rem,calc(50vw-166px))] md:pl-[max(2rem,calc(40vw-24px))] md:pr-[max(2rem,calc(50vw-190px))]'
@@ -432,13 +638,22 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
             >
               {visibleProjects.map((project, index) => (
                 <article
-                  key={project.id}
+                  key={`${displayedCategory}-${transitionCycle}-${project.id}`}
                   ref={(el) => {
                     cardRefs.current[index] = el;
                   }}
                   className="w-[82vw] max-w-[332px] shrink-0 will-change-transform sm:w-[370px] sm:max-w-none lg:w-[380px] transition-opacity duration-150"
                 >
-                  <div className="group flex h-full flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white transition-all duration-200 hover:-translate-y-1.5 hover:border-[#B07E49]/45 dark:border-white/[0.08] dark:bg-[#1A1714] dark:hover:border-[#D4A574]/40">
+                  <div
+                    style={
+                      transitionCycle > 0
+                        ? { animationDelay: `${Math.min(index * 45, 225)}ms` }
+                        : undefined
+                    }
+                    className={`${
+                      transitionCycle > 0 ? 'project-card-enter ' : ''
+                    }group flex h-full flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white transition-all duration-200 hover:-translate-y-1.5 hover:border-[#B07E49]/45 dark:border-white/[0.08] dark:bg-[#1A1714] dark:hover:border-[#D4A574]/40`}
+                  >
                     {/* Clickable Preview Image with subtle horizontal parallax */}
                     <button
                       type="button"
@@ -536,82 +751,111 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
               ))}
             </div>
 
-            {/* Subtle Centered Scroll Progress Hairline */}
-            {hasHorizontalOverflow ? (
-              <div className="mx-auto mt-4 flex w-full max-w-2xl items-center justify-between gap-4 px-6 sm:mt-5">
-                <div className="h-[2px] flex-1 overflow-hidden rounded-full bg-stone-200 dark:bg-white/[0.08]">
-                  <div
-                    ref={progressFillRef}
-                    className="h-full w-full origin-left bg-[#B07E49] transition-transform duration-75 dark:bg-[#D4A574]"
-                    style={{ transform: 'scaleX(0)' }}
-                  />
-                </div>
-                <div className="flex items-center gap-3 text-xs text-stone-500 dark:text-[#A99D91]">
-                  <span>Scroll vertically or sideways</span>
-                  <span className="font-mono tabular-nums">
-                    {String(activeIndex).padStart(2, '0')} /{' '}
-                    {String(visibleProjects.length).padStart(2, '0')}
-                  </span>
+            {/* Subtle Centered Scroll Progress Hairline & Stepper Controls (kept mounted to prevent vertical layout shift) */}
+            <div
+              aria-hidden={!hasHorizontalOverflow}
+              className={`mx-auto mt-4 flex h-9 w-full max-w-2xl items-center justify-between gap-4 px-6 transition-opacity duration-200 sm:mt-5 ${
+                hasHorizontalOverflow && !isSwitchingCategory
+                  ? 'opacity-100'
+                  : 'pointer-events-none opacity-0'
+              }`}
+            >
+              <div className="h-[2px] flex-1 overflow-hidden rounded-full bg-stone-200 dark:bg-white/[0.08]">
+                <div
+                  ref={progressFillRef}
+                  className="h-full w-full origin-left bg-[#B07E49] will-change-transform dark:bg-[#D4A574]"
+                  style={{ transform: 'scaleX(0)' }}
+                />
+              </div>
+              <div className="flex items-center gap-3 text-xs text-stone-500 dark:text-[#A99D91]">
+                <span className="hidden sm:inline">Scroll vertically or sideways</span>
+                <span className="font-mono tabular-nums">
+                  {String(activeIndex).padStart(2, '0')} /{' '}
+                  {String(visibleProjects.length).padStart(2, '0')}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    tabIndex={hasHorizontalOverflow ? 0 : -1}
+                    onClick={() => stepProject(-1)}
+                    disabled={activeIndex <= 1}
+                    aria-label="Previous project"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-stone-200 bg-white text-stone-700 transition-colors hover:border-[#B07E49] hover:text-[#9A6B3B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] disabled:cursor-not-allowed disabled:opacity-35 dark:border-white/[0.1] dark:bg-[#1A1714] dark:text-[#D9CFC4] dark:hover:border-[#D4A574]/50 dark:hover:text-[#D4A574] cursor-pointer"
+                  >
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex={hasHorizontalOverflow ? 0 : -1}
+                    onClick={() => stepProject(1)}
+                    disabled={activeIndex >= visibleProjects.length}
+                    aria-label="Next project"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-stone-200 bg-white text-stone-700 transition-colors hover:border-[#B07E49] hover:text-[#9A6B3B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] disabled:cursor-not-allowed disabled:opacity-35 dark:border-white/[0.1] dark:bg-[#1A1714] dark:text-[#D9CFC4] dark:hover:border-[#D4A574]/50 dark:hover:text-[#D4A574] cursor-pointer"
+                  >
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
                 </div>
               </div>
-            ) : null}
+            </div>
           </div>
         </div>
       </div>
 
       {/* Also on GitHub: Open-Source & Full-Stack Codebases */}
-      <div className="mx-auto max-w-6xl px-6 pb-20 lg:pb-24">
-        <div className="border-t border-stone-200 pt-10 dark:border-white/[0.08]">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-            <div>
-              <h3 className="font-display text-lg font-semibold tracking-tight text-[#1C1917] dark:text-[#F5F0EA]">
-                More Code on GitHub
-              </h3>
-              <p className="mt-1 text-sm text-stone-600 dark:text-[#B8ADA2]">
-                Full-stack college and internship repositories available to inspect directly.
-              </p>
-            </div>
-            <a
-              href={PROFILE.githubUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#9A6B3B] transition-colors hover:text-[#7E542B] dark:text-[#D4A574] dark:hover:text-[#E5BC90] whitespace-nowrap"
-            >
-              View all repositories
-              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-            </a>
-          </div>
-
-          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
-            {MORE_GITHUB_REPOS.map((repo) => (
+      <div className="mx-auto max-w-6xl px-6 pb-16 lg:pb-20">
+        <RevealOnScroll>
+          <div className="border-t border-stone-200 pt-10 dark:border-white/[0.08]">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+              <div>
+                <h3 className="font-display text-lg font-semibold tracking-tight text-[#1C1917] dark:text-[#F5F0EA]">
+                  More Code on GitHub
+                </h3>
+                <p className="mt-1 text-sm text-stone-600 dark:text-[#B8ADA2]">
+                  Full-stack college and internship repositories available to inspect directly.
+                </p>
+              </div>
               <a
-                key={repo.id}
-                href={repo.codeLink}
+                href={PROFILE.githubUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group flex flex-col justify-between rounded-xl border border-stone-200 bg-white p-5 transition-all duration-200 hover:-translate-y-1 hover:border-[#B07E49]/45 dark:border-white/[0.08] dark:bg-[#1A1714] dark:hover:border-[#D4A574]/40"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#9A6B3B] transition-colors hover:text-[#7E542B] dark:text-[#D4A574] dark:hover:text-[#E5BC90] whitespace-nowrap"
               >
-                <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <h4 className="font-display text-base font-semibold text-[#1C1917] transition-colors group-hover:text-[#9A6B3B] dark:text-[#F5F0EA] dark:group-hover:text-[#D4A574]">
-                      {repo.name}
-                    </h4>
-                    <ArrowUpRight
-                      className="h-4 w-4 shrink-0 text-stone-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#9A6B3B] dark:text-[#A99D91] dark:group-hover:text-[#D4A574]"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-[#C5BBB0]">
-                    {repo.description}
-                  </p>
-                </div>
-                <p className="mt-4 font-mono text-xs text-stone-500 dark:text-[#A99D91]">
-                  {repo.stack.join(' · ')}
-                </p>
+                View all repositories
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </a>
-            ))}
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
+              {MORE_GITHUB_REPOS.map((repo) => (
+                <a
+                  key={repo.id}
+                  href={repo.codeLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex flex-col justify-between rounded-xl border border-stone-200 bg-white p-5 transition-all duration-200 hover:-translate-y-1 hover:border-[#B07E49]/45 dark:border-white/[0.08] dark:bg-[#1A1714] dark:hover:border-[#D4A574]/40"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <h4 className="font-display text-base font-semibold text-[#1C1917] transition-colors group-hover:text-[#9A6B3B] dark:text-[#F5F0EA] dark:group-hover:text-[#D4A574]">
+                        {repo.name}
+                      </h4>
+                      <ArrowUpRight
+                        className="h-4 w-4 shrink-0 text-stone-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#9A6B3B] dark:text-[#A99D91] dark:group-hover:text-[#D4A574]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-[#C5BBB0]">
+                      {repo.description}
+                    </p>
+                  </div>
+                  <p className="mt-4 font-mono text-xs text-stone-500 dark:text-[#A99D91]">
+                    {repo.stack.join(' · ')}
+                  </p>
+                </a>
+              ))}
+            </div>
           </div>
-        </div>
+        </RevealOnScroll>
       </div>
     </section>
   );

@@ -4,12 +4,16 @@ import { MORE_GITHUB_REPOS, PROFILE, PROJECTS } from '../data/portfolioData';
 import {
   buildMailtoLink,
   computeCardMotion,
+  computeCategorySwitchScrollTarget,
+  computeEasedHorizontalProgress,
+  computePageScrollProgress,
   computeStickyHorizontalScroll,
   computeTrackFocusX,
   computeWindowScrollForHorizontalTrack,
   createSentMessageRecord,
   filterProjectsByCategory,
   parseSentMessages,
+  resolveActiveSectionId,
   validateContactForm
 } from './portfolioLogic';
 
@@ -166,5 +170,70 @@ test('computeTrackFocusX and computeCardMotion produce smooth centered focus and
   const exitingLeft = computeCardMotion(-300, 500, 1440);
   assert.ok(exitingLeft.parallaxX > 0);
 });
+
+test('computePageScrollProgress handles zero-overflow and clamps scroll ratio', () => {
+  assert.equal(computePageScrollProgress(0, 800, 900), 0);
+  assert.equal(computePageScrollProgress(0, 3000, 1000), 0);
+  assert.equal(computePageScrollProgress(1000, 3000, 1000), 0.5);
+  assert.equal(computePageScrollProgress(2500, 3000, 1000), 1);
+  assert.equal(computePageScrollProgress(-50, 3000, 1000), 0);
+});
+
+test('computeEasedHorizontalProgress applies symmetric entry/exit scroll-break dwell', () => {
+  assert.equal(computeEasedHorizontalProgress(0, 0.07), 0);
+  assert.equal(computeEasedHorizontalProgress(0.06, 0.07), 0);
+  assert.equal(computeEasedHorizontalProgress(0.5, 0.07), 0.5);
+  assert.equal(computeEasedHorizontalProgress(0.94, 0.07), 1);
+  assert.equal(computeEasedHorizontalProgress(1, 0.07), 1);
+
+  const early = computeEasedHorizontalProgress(0.25, 0.07);
+  const late = computeEasedHorizontalProgress(0.75, 0.07);
+  assert.ok(early > 0 && early < 0.5);
+  assert.ok(Math.abs(early + late - 1) < 1e-6);
+});
+
+test('resolveActiveSectionId picks the latest section crossing the viewport activation line', () => {
+  const sections = [
+    { id: 'home', top: -800 },
+    { id: 'projects', top: -200 },
+    { id: 'services', top: 180 },
+    { id: 'about', top: 900 }
+  ];
+  assert.equal(resolveActiveSectionId(sections, 260), 'services');
+  assert.equal(resolveActiveSectionId(sections, 120), 'projects');
+  assert.equal(resolveActiveSectionId([{ id: 'home', top: 300 }, { id: 'projects', top: 900 }], 200), 'home');
+  assert.equal(resolveActiveSectionId([], 200), '');
+});
+
+test('computeCategorySwitchScrollTarget anchors scroll to pin start only when scrolled into pin', () => {
+  assert.equal(
+    computeCategorySwitchScrollTarget({
+      currentWindowScrollY: 500,
+      outerTopInViewport: 180,
+      stickyTopOffset: 64
+    }),
+    null
+  );
+
+  assert.equal(
+    computeCategorySwitchScrollTarget({
+      currentWindowScrollY: 800,
+      outerTopInViewport: 64,
+      stickyTopOffset: 64
+    }),
+    null
+  );
+
+  assert.equal(
+    computeCategorySwitchScrollTarget({
+      currentWindowScrollY: 1600,
+      outerTopInViewport: -736,
+      stickyTopOffset: 64
+    }),
+    800
+  );
+});
+
+
 
 
