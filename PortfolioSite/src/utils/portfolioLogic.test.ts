@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { MORE_GITHUB_REPOS, PROFILE, PROJECTS } from '../data/portfolioData';
 import {
   buildMailtoLink,
+  computeCardMotion,
+  computeStickyHorizontalScroll,
+  computeTrackFocusX,
+  computeWindowScrollForHorizontalTrack,
   createSentMessageRecord,
   filterProjectsByCategory,
   parseSentMessages,
@@ -80,3 +84,87 @@ test('createSentMessageRecord and parseSentMessages persist and handle corrupt d
   assert.deepEqual(parseSentMessages('{bad json'), []);
   assert.deepEqual(parseSentMessages(null), []);
 });
+
+test('computeStickyHorizontalScroll maps vertical pin progress cleanly and clamps bounds', () => {
+  const beforePin = computeStickyHorizontalScroll({
+    outerTopInViewport: 240,
+    stickyTopOffset: 64,
+    pinDistance: 1200,
+    maxHorizontalScroll: 1200
+  });
+  assert.equal(beforePin.progress, 0);
+  assert.equal(beforePin.targetScrollLeft, 0);
+
+  const midPin = computeStickyHorizontalScroll({
+    outerTopInViewport: -536,
+    stickyTopOffset: 64,
+    pinDistance: 1200,
+    maxHorizontalScroll: 1200
+  });
+  assert.equal(midPin.progress, 0.5);
+  assert.equal(midPin.targetScrollLeft, 600);
+
+  const pastPin = computeStickyHorizontalScroll({
+    outerTopInViewport: -1500,
+    stickyTopOffset: 64,
+    pinDistance: 1200,
+    maxHorizontalScroll: 1200
+  });
+  assert.equal(pastPin.progress, 1);
+  assert.equal(pastPin.targetScrollLeft, 1200);
+
+  const noOverflow = computeStickyHorizontalScroll({
+    outerTopInViewport: -200,
+    stickyTopOffset: 64,
+    pinDistance: 0,
+    maxHorizontalScroll: 0
+  });
+  assert.equal(noOverflow.progress, 0);
+  assert.equal(noOverflow.targetScrollLeft, 0);
+});
+
+test('computeWindowScrollForHorizontalTrack syncs horizontal track scroll back to vertical page offset', () => {
+  const result = computeWindowScrollForHorizontalTrack({
+    currentWindowScrollY: 836,
+    outerTopInViewport: 64,
+    stickyTopOffset: 64,
+    pinDistance: 1200,
+    scrollLeft: 600,
+    maxHorizontalScroll: 1200
+  });
+  assert.equal(result.progress, 0.5);
+  assert.equal(result.targetWindowScrollY, 1436);
+
+  const clampedEnd = computeWindowScrollForHorizontalTrack({
+    currentWindowScrollY: 1000,
+    outerTopInViewport: -100,
+    stickyTopOffset: 64,
+    pinDistance: 1200,
+    scrollLeft: 1800,
+    maxHorizontalScroll: 1200
+  });
+  assert.equal(clampedEnd.progress, 1);
+  assert.equal(clampedEnd.targetWindowScrollY, 2036);
+});
+
+test('computeTrackFocusX and computeCardMotion produce smooth centered focus and edge parallax', () => {
+  assert.equal(computeTrackFocusX(0, 1440, 0), 720);
+  assert.equal(computeTrackFocusX(0, 1440, 1), 720);
+  assert.equal(computeTrackFocusX(0, 390, 0), 195);
+  assert.equal(computeTrackFocusX(0, 390, 1), 195);
+
+  const centered = computeCardMotion(500, 500, 1440);
+  assert.equal(centered.scale, 1);
+  assert.equal(centered.opacity, 1);
+  assert.equal(centered.parallaxX, 0);
+
+  const enteringRight = computeCardMotion(1300, 500, 1440);
+  assert.ok(enteringRight.scale < 1);
+  assert.ok(enteringRight.opacity < 1);
+  assert.ok(enteringRight.parallaxX < 0);
+
+  const exitingLeft = computeCardMotion(-300, 500, 1440);
+  assert.ok(exitingLeft.parallaxX > 0);
+});
+
+

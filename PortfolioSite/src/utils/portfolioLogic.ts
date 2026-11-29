@@ -142,3 +142,102 @@ export function parseSentMessages(raw: string | null): SentMessageRecord[] {
     return [];
   }
 }
+
+export function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+export interface StickyHorizontalScrollParams {
+  outerTopInViewport: number;
+  stickyTopOffset: number;
+  pinDistance: number;
+  maxHorizontalScroll: number;
+}
+
+export function computeStickyHorizontalScroll({
+  outerTopInViewport,
+  stickyTopOffset,
+  pinDistance,
+  maxHorizontalScroll
+}: StickyHorizontalScrollParams): { progress: number; targetScrollLeft: number } {
+  if (pinDistance <= 0 || maxHorizontalScroll <= 0) {
+    return { progress: 0, targetScrollLeft: 0 };
+  }
+
+  const scrolledIntoPin = stickyTopOffset - outerTopInViewport;
+  const progress = clamp(scrolledIntoPin / pinDistance, 0, 1);
+  return {
+    progress,
+    targetScrollLeft: progress * maxHorizontalScroll
+  };
+}
+
+export interface WindowScrollFromTrackParams {
+  currentWindowScrollY: number;
+  outerTopInViewport: number;
+  stickyTopOffset: number;
+  pinDistance: number;
+  scrollLeft: number;
+  maxHorizontalScroll: number;
+}
+
+export function computeWindowScrollForHorizontalTrack({
+  currentWindowScrollY,
+  outerTopInViewport,
+  stickyTopOffset,
+  pinDistance,
+  scrollLeft,
+  maxHorizontalScroll
+}: WindowScrollFromTrackParams): { progress: number; targetWindowScrollY: number } {
+  const outerPageTop = currentWindowScrollY + outerTopInViewport;
+  const pinStartScrollY = outerPageTop - stickyTopOffset;
+
+  if (pinDistance <= 0 || maxHorizontalScroll <= 0) {
+    return {
+      progress: 0,
+      targetWindowScrollY: Math.max(0, pinStartScrollY)
+    };
+  }
+
+  const progress = clamp(scrollLeft / maxHorizontalScroll, 0, 1);
+  return {
+    progress,
+    targetWindowScrollY: Math.max(0, pinStartScrollY + progress * pinDistance)
+  };
+}
+
+export interface CardMotionState {
+  scale: number;
+  opacity: number;
+  parallaxX: number;
+}
+
+export function computeTrackFocusX(
+  viewportLeft: number,
+  viewportWidth: number,
+  _progress: number
+): number {
+  return viewportLeft + viewportWidth * 0.5;
+}
+
+export function computeCardMotion(
+  cardCenterX: number,
+  focusX: number,
+  viewportWidth: number
+): CardMotionState {
+  if (viewportWidth <= 0) {
+    return { scale: 1, opacity: 1, parallaxX: 0 };
+  }
+
+  const spread = Math.max(viewportWidth * 0.65, 240);
+  const norm = clamp((cardCenterX - focusX) / spread, -1, 1);
+  const absNorm = Math.abs(norm);
+
+  return {
+    scale: Number((1 - absNorm * 0.045).toFixed(4)),
+    opacity: Number((1 - absNorm * 0.22).toFixed(4)),
+    parallaxX: Number((norm * -14).toFixed(2))
+  };
+}
+
+
