@@ -9,6 +9,7 @@ import { ExperienceSection } from './components/ExperienceSection';
 import { AboutSection } from './components/AboutSection';
 import { ContactSection } from './components/ContactSection';
 import { ProjectModal } from './components/ProjectModal';
+import { ResumeModal } from './components/ResumeModal';
 import { SectionBreak } from './components/SectionBreak';
 import type { ProjectItem } from './data/portfolioData';
 import {
@@ -39,6 +40,7 @@ export function App() {
   });
 
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
+  const [resumeOpen, setResumeOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('home');
 
   const lenisRef = useRef<Lenis | null>(null);
@@ -222,18 +224,18 @@ export function App() {
     };
   }, [updateScrollIndicators, scrollToTarget]);
 
-  // Pause Lenis background scroll while modal is open
+  // Pause Lenis background scroll while any modal is open
   useEffect(() => {
     const lenis = lenisRef.current;
     if (!lenis) {
       return;
     }
-    if (selectedProject) {
+    if (selectedProject || resumeOpen) {
       lenis.stop();
     } else {
       lenis.start();
     }
-  }, [selectedProject]);
+  }, [selectedProject, resumeOpen]);
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -245,6 +247,10 @@ export function App() {
       scrollToTarget(target, 1.2);
     }
   }, [scrollToTarget]);
+
+  const handleOpenResume = useCallback(() => {
+    setResumeOpen(true);
+  }, []);
 
   const handleScrollToY = useCallback(
     (y: number, options?: { immediate?: boolean }) => {
@@ -261,10 +267,11 @@ export function App() {
         progressBarRef={progressBarRef}
         onToggleTheme={toggleTheme}
         onContactClick={scrollToContact}
+        onOpenResume={handleOpenResume}
       />
 
       <main>
-        <Hero />
+        <Hero onOpenResume={handleOpenResume} />
 
         <SectionBreak index="01" label="Selected Work" />
         <ProjectsSection
@@ -285,12 +292,17 @@ export function App() {
         <AboutSection />
 
         <SectionBreak index="06" label="Contact" />
-        <ContactSection />
+        <ContactSection onOpenResume={handleOpenResume} />
       </main>
 
       <ProjectModal
         project={selectedProject}
         onClose={() => setSelectedProject(null)}
+      />
+
+      <ResumeModal
+        open={resumeOpen}
+        onClose={() => setResumeOpen(false)}
       />
     </div>
   );

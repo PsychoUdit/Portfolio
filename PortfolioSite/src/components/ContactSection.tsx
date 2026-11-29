@@ -1,5 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, Loader2, Mail, MapPin, Phone, Send } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Check,
+  Copy,
+  ExternalLink,
+  FileText,
+  Loader2,
+  Mail,
+  MapPin,
+  Phone,
+  Send
+} from 'lucide-react';
 import { PROFILE } from '../data/portfolioData';
 import {
   buildMailtoLink,
@@ -14,9 +25,13 @@ import {
 } from '../utils/portfolioLogic';
 import { RevealOnScroll } from './RevealOnScroll';
 
+interface ContactSectionProps {
+  onOpenResume: () => void;
+}
+
 const STORAGE_KEY = 'udit-portfolio-sent-messages';
 
-export function ContactSection() {
+export function ContactSection({ onOpenResume }: ContactSectionProps) {
   const [form, setForm] = useState<ContactFormInput>({
     name: '',
     email: '',
@@ -195,6 +210,60 @@ export function ContactSection() {
                     </span>
                   ) : null}
                 </div>
+              </div>
+
+              {/* LinkedIn & Resume Quick-Access Row */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <a
+                  href={PROFILE.linkedinUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white px-4 py-3.5 transition-colors hover:border-[#B07E49] dark:border-white/[0.08] dark:bg-[#1A1714] dark:hover:border-[#D4A574]/50"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      className="h-4 w-4 shrink-0 text-[#9A6B3B] dark:text-[#D4A574]"
+                      aria-hidden="true"
+                    >
+                      <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.32 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.79M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
+                    </svg>
+                    <div className="min-w-0">
+                      <p className="text-xs text-stone-500 dark:text-[#A99D91]">LinkedIn</p>
+                      <p className="truncate text-sm font-medium text-[#1C1917] transition-colors group-hover:text-[#9A6B3B] dark:text-[#F5F0EA] dark:group-hover:text-[#D4A574]">
+                        Connect
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowUpRight
+                    className="h-4 w-4 shrink-0 text-stone-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#9A6B3B] dark:text-[#A99D91] dark:group-hover:text-[#D4A574]"
+                    aria-hidden="true"
+                  />
+                </a>
+
+                <button
+                  type="button"
+                  onClick={onOpenResume}
+                  className="group flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white px-4 py-3.5 text-left transition-colors hover:border-[#B07E49] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] dark:border-white/[0.08] dark:bg-[#1A1714] dark:hover:border-[#D4A574]/50 cursor-pointer"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <FileText
+                      className="h-4 w-4 shrink-0 text-[#9A6B3B] dark:text-[#D4A574]"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs text-stone-500 dark:text-[#A99D91]">Resume</p>
+                      <p className="truncate text-sm font-medium text-[#1C1917] transition-colors group-hover:text-[#9A6B3B] dark:text-[#F5F0EA] dark:group-hover:text-[#D4A574]">
+                        View / Save
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowUpRight
+                    className="h-4 w-4 shrink-0 text-stone-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#9A6B3B] dark:text-[#A99D91] dark:group-hover:text-[#D4A574]"
+                    aria-hidden="true"
+                  />
+                </button>
               </div>
 
               {/* Location */}
@@ -446,6 +515,13 @@ export function ContactSection() {
             >
               Email
             </a>
+            <button
+              type="button"
+              onClick={onOpenResume}
+              className="transition-colors hover:text-[#1C1917] dark:hover:text-[#F5F0EA] cursor-pointer"
+            >
+              Resume
+            </button>
           </div>
         </footer>
       </div>

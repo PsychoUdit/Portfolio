@@ -560,7 +560,10 @@ export function ProjectsSection({
                 Selected Work
               </h2>
               <p className="mx-auto mt-1.5 max-w-2xl text-sm leading-relaxed text-stone-600 sm:mt-2.5 sm:text-base dark:text-[#B8ADA2]">
-                Live web apps, admin dashboards, and websites built for clinics, restaurants, travel agencies, and local businesses. Click any card to read how it works.
+                Real-world web apps and business tools built from scratch for clinics, restaurants, and travel operators—leading with my top 3 featured builds.
+              </p>
+              <p className="mt-2 font-mono text-xs text-stone-500 tabular-nums dark:text-[#A99D91]">
+                {PROJECTS.length} Live Demos · {PROJECTS.length + MORE_GITHUB_REPOS.length} Public GitHub Repos · Built for real use cases
               </p>
 
               {/* Interactive Category Filter with Smooth Gliding Active Indicator */}
@@ -685,7 +688,7 @@ export function ProjectsSection({
                     {/* Card Content */}
                     <div className="flex flex-1 flex-col justify-between p-4 sm:p-6">
                       <div>
-                        <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-[#A99D91]">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-[#A99D91]">
                           <span className="font-mono tabular-nums text-stone-400 dark:text-[#8E8276]">
                             {String(index + 1).padStart(2, '0')}
                           </span>
@@ -693,6 +696,14 @@ export function ProjectsSection({
                           <span className="font-medium text-[#9A6B3B] dark:text-[#D4A574]">
                             {project.tag}
                           </span>
+                          {project.featured ? (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono text-[11px] uppercase tracking-wider text-[#1C1917] dark:text-[#F5F0EA]">
+                                Featured
+                              </span>
+                            </>
+                          ) : null}
                           <span aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums">{project.year}</span>
                         </div>
@@ -731,7 +742,7 @@ export function ProjectsSection({
                             className="inline-flex min-h-[38px] items-center gap-1.5 text-xs font-medium text-stone-600 transition-colors hover:text-[#1C1917] sm:text-sm dark:text-[#B8ADA2] dark:hover:text-[#F5F0EA] whitespace-nowrap"
                           >
                             <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            Source Code
+                            GitHub
                           </a>
                         </div>
 

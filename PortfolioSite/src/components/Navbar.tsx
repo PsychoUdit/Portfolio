@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Menu, Moon, Sun, X } from 'lucide-react';
+import { FileText, Menu, Moon, Sun, X } from 'lucide-react';
 import { PROFILE } from '../data/portfolioData';
 
 interface NavbarProps {
@@ -8,11 +8,12 @@ interface NavbarProps {
   progressBarRef: React.RefObject<HTMLDivElement>;
   onToggleTheme: () => void;
   onContactClick: () => void;
+  onOpenResume: () => void;
 }
 
 const NAV_LINKS = [
   { label: 'Work', href: '#projects', matches: ['projects'] },
-  { label: 'What I Do', href: '#services', matches: ['services', 'skills', 'experience'] },
+  { label: 'Skills', href: '#skills', matches: ['services', 'skills', 'experience'] },
   { label: 'About', href: '#about', matches: ['about'] },
   { label: 'Contact', href: '#contact', matches: ['contact'] }
 ];
@@ -22,7 +23,8 @@ export function Navbar({
   activeSection,
   progressBarRef,
   onToggleTheme,
-  onContactClick
+  onContactClick,
+  onOpenResume
 }: NavbarProps) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -49,6 +51,11 @@ export function Navbar({
     onContactClick();
   };
 
+  const handleResumeClick = () => {
+    setMobileOpen(false);
+    onOpenResume();
+  };
+
   return (
     <header
       className={`sticky top-0 z-40 border-b transition-colors duration-200 ${
@@ -57,7 +64,7 @@ export function Navbar({
           : 'border-stone-200/60 bg-[#FAF8F5]/80 backdrop-blur-sm dark:border-white/[0.06] dark:bg-[#12100E]/80'
       }`}
     >
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-6">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-6">
         {/* Left: UC wordmark */}
         <a
           href="#home"
@@ -68,8 +75,8 @@ export function Navbar({
         </a>
 
         {/* Center/Right Navigation + Controls */}
-        <div className="flex items-center gap-6 lg:gap-8">
-          <nav aria-label="Primary navigation" className="hidden items-center gap-7 md:flex">
+        <div className="flex items-center gap-5 lg:gap-7">
+          <nav aria-label="Primary navigation" className="hidden items-center gap-6 md:flex">
             {NAV_LINKS.map((link) => {
               const isActive = link.matches.includes(activeSection);
               return (
@@ -90,6 +97,15 @@ export function Navbar({
           </nav>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleResumeClick}
+              className="hidden min-h-[40px] items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors duration-150 hover:border-[#B07E49] hover:text-[#9A6B3B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] md:inline-flex dark:border-white/[0.1] dark:bg-[#1B1815] dark:text-[#D9CFC4] dark:hover:border-[#D4A574]/50 dark:hover:text-[#D4A574] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              Resume
+            </button>
+
             <button
               type="button"
               onClick={onToggleTheme}
@@ -168,13 +184,23 @@ export function Navbar({
                 </a>
               );
             })}
-            <button
-              type="button"
-              onClick={handleGetInTouch}
-              className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#D4A574] px-4 py-2.5 text-sm font-semibold text-[#14110E] transition-colors hover:bg-[#E0B483] cursor-pointer"
-            >
-              Get in Touch
-            </button>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleResumeClick}
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-[#1C1917] transition-colors hover:border-[#B07E49] dark:border-white/[0.12] dark:bg-[#1B1815] dark:text-[#F5F0EA] cursor-pointer"
+              >
+                <FileText className="h-4 w-4" aria-hidden="true" />
+                Resume
+              </button>
+              <button
+                type="button"
+                onClick={handleGetInTouch}
+                className="flex min-h-[44px] items-center justify-center rounded-lg bg-[#D4A574] px-4 py-2.5 text-sm font-semibold text-[#14110E] transition-colors hover:bg-[#E0B483] cursor-pointer"
+              >
+                Get in Touch
+              </button>
+            </div>
           </div>
         </nav>
       ) : null}

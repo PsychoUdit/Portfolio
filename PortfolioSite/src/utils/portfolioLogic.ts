@@ -1,4 +1,9 @@
-import type { ProjectCategory, ProjectItem } from '../data/portfolioData';
+import type {
+  ExperienceItem,
+  ProjectCategory,
+  ProjectItem,
+  SkillGroup
+} from '../data/portfolioData';
 
 export type ContactTopic =
   | 'Business Website'
@@ -323,6 +328,153 @@ export function computeCategorySwitchScrollTarget({
   const outerPageTop = currentWindowScrollY + outerTopInViewport;
   return Math.max(0, Math.round(outerPageTop - stickyTopOffset));
 }
+
+export function getFeaturedProjects(
+  projects: ReadonlyArray<ProjectItem>,
+  limit = 3
+): ProjectItem[] {
+  const flagged = projects.filter((project) => project.featured);
+  if (flagged.length >= limit) {
+    return flagged.slice(0, limit);
+  }
+  const seen = new Set(flagged.map((p) => p.id));
+  const remainder = projects.filter((p) => !seen.has(p.id));
+  return [...flagged, ...remainder].slice(0, limit);
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export interface ResumeDocumentInput {
+  name: string;
+  subtitle: string;
+  location: string;
+  email: string;
+  phoneDisplay: string;
+  githubUrl: string;
+  linkedinUrl: string;
+  summary: string;
+  featuredProjects: ReadonlyArray<ProjectItem>;
+  skills: ReadonlyArray<SkillGroup>;
+  experience: ReadonlyArray<ExperienceItem>;
+}
+
+/**
+ * Generates a self-contained, ATS-clean, print-ready HTML resume document
+ * that recruiters can save locally or print directly to PDF.
+ */
+export function buildResumeHtml(input: ResumeDocumentInput): string {
+  const projectsHtml = input.featuredProjects
+    .map(
+      (project) => `
+      <div class="item">
+        <div class="item-head">
+          <strong>${escapeHtml(project.title)}</strong>
+          <span>${escapeHtml(project.year)}</span>
+        </div>
+        <div class="meta">
+          ${escapeHtml(project.technologies.join(' · '))}
+          &nbsp;|&nbsp;
+          <a href="${escapeHtml(project.liveLink)}">Live Demo</a>
+          &nbsp;·&nbsp;
+          <a href="${escapeHtml(project.codeLink)}">GitHub</a>
+        </div>
+        <p>${escapeHtml(project.description)}</p>
+        <ul>
+          ${project.howItWorks
+            .slice(0, 2)
+            .map((point) => `<li>${escapeHtml(point)}</li>`)
+            .join('')}
+        </ul>
+      </div>`
+    )
+    .join('');
+
+  const skillsHtml = input.skills
+    .map(
+      (group) =>
+        `<p class="skill-row"><strong>${escapeHtml(group.title)}:</strong> ${escapeHtml(group.items.join(', '))}</p>`
+    )
+    .join('');
+
+  const experienceHtml = input.experience
+    .map(
+      (entry) => `
+      <div class="item">
+        <div class="item-head">
+          <strong>${escapeHtml(entry.title)} — ${escapeHtml(entry.organization)}</strong>
+          <span>${escapeHtml(entry.period)}</span>
+        </div>
+        <p>${escapeHtml(entry.description)}</p>
+      </div>`
+    )
+    .join('');
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(input.name)} — Resume</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1c1917; background: #fff; line-height: 1.5; max-width: 820px; margin: 0 auto; padding: 36px 40px; }
+    header { border-bottom: 1.5px solid #d6d3d1; padding-bottom: 16px; margin-bottom: 20px; }
+    h1 { font-size: 26px; letter-spacing: -0.02em; }
+    .subtitle { font-size: 14px; color: #78552b; font-weight: 600; margin-top: 2px; }
+    .contact { font-size: 12.5px; color: #57534e; margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+    .contact a { color: #1c1917; text-decoration: none; border-bottom: 1px solid #d6d3d1; }
+    section { margin-bottom: 18px; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; color: #78552b; border-bottom: 1px solid #e7e5e4; padding-bottom: 4px; margin-bottom: 10px; }
+    p { font-size: 13px; color: #292524; }
+    .skill-row { margin-bottom: 4px; }
+    .item { margin-bottom: 12px; }
+    .item-head { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+    .item-head span { font-size: 12px; color: #57534e; white-space: nowrap; }
+    .meta { font-size: 12px; color: #57534e; margin: 2px 0 4px; }
+    .meta a { color: #78552b; text-decoration: none; }
+    ul { margin: 4px 0 0 18px; font-size: 12.5px; color: #44403c; }
+    li { margin-bottom: 2px; }
+    @media print { body { padding: 18px 24px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>${escapeHtml(input.name)}</h1>
+    <div class="subtitle">${escapeHtml(input.subtitle)}</div>
+    <div class="contact">
+      <span>${escapeHtml(input.location)}</span>
+      <a href="mailto:${escapeHtml(input.email)}">${escapeHtml(input.email)}</a>
+      <span>${escapeHtml(input.phoneDisplay)}</span>
+      <a href="${escapeHtml(input.githubUrl)}">GitHub</a>
+      <a href="${escapeHtml(input.linkedinUrl)}">LinkedIn</a>
+    </div>
+  </header>
+  <section>
+    <h2>Summary</h2>
+    <p>${escapeHtml(input.summary)}</p>
+  </section>
+  <section>
+    <h2>Technical Skills</h2>
+    ${skillsHtml}
+  </section>
+  <section>
+    <h2>Featured Projects</h2>
+    ${projectsHtml}
+  </section>
+  <section>
+    <h2>Experience &amp; Education</h2>
+    ${experienceHtml}
+  </section>
+</body>
+</html>`;
+}
+
 
 
 

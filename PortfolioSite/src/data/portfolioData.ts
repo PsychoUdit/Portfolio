@@ -4,6 +4,8 @@ export interface ProjectItem {
   id: string;
   title: string;
   tag: string;
+  featured?: boolean;
+  highlight?: string;
   category: Exclude<ProjectCategory, 'all'>;
   year: string;
   description: string;
@@ -34,6 +36,7 @@ export interface ServiceOffering {
 export interface SkillGroup {
   id: string;
   title: string;
+  subtitle: string;
   items: string[];
 }
 
@@ -52,14 +55,18 @@ export const PROFILE = {
   name: 'Udit Chouhan',
   greeting: "Hi, I'm",
   subtitle: 'Full-Stack & React Web Developer',
-  statusLine: 'Open for freelance projects & full-stack roles',
+  identityLine: 'BCA (2023–2026) · React, Next.js, TypeScript & Node.js · Indore, India',
+  statusLine: 'Open for full-stack roles & freelance projects',
   intro:
-    'I build clean, fast websites and custom web apps—from restaurant QR menus and clinic queue systems to business landing pages. Based in Indore, India.',
+    'I build clean, fast websites and custom web apps—from real-time clinic queue systems and operations dashboards to restaurant QR menus. Based in Indore, India.',
+  resumeSummary:
+    'Full-Stack & React Web Developer completing a Bachelor of Computer Applications (2023–2026) in Indore, India. Experienced in building production web apps, operations dashboards, and responsive business websites using React, Next.js, TypeScript, Node.js, and Supabase/MongoDB.',
   location: 'Indore, India',
   email: 'Udit301024@gmail.com',
   phoneDisplay: '+91 6265119262',
   phoneHref: 'tel:+916265119262',
   githubUrl: 'https://github.com/PsychoUdit',
+  githubHandle: 'github.com/PsychoUdit',
   linkedinUrl:
     'https://www.linkedin.com/in/udit-chouhan-a3b454283?utm_source=share_via&utm_content=profile&utm_medium=member_android',
   portraitSrc: '/PFP.jpg',
@@ -80,6 +87,8 @@ export const PROJECTS: ProjectItem[] = [
     id: 'online-doctor-queue',
     title: 'Online Doctor Queue',
     tag: 'Real-Time Web App',
+    featured: true,
+    highlight: 'Live patient token tracking + clinic staff dashboard',
     category: 'webapp',
     year: '2026',
     description:
@@ -98,30 +107,11 @@ export const PROJECTS: ProjectItem[] = [
     codeLink: 'https://github.com/PsychoUdit/INTANT_DOC_QUEUE'
   },
   {
-    id: 'dine-in-qr-menu',
-    title: 'Dine-In QR Menu',
-    tag: 'Client Project',
-    category: 'business',
-    year: '2025',
-    description:
-      'Created an interactive QR-code menu for a local restaurant I visited so guests can browse dishes right on their phones and the staff can update items without reprinting paper menus.',
-    whyItMatters:
-      'After visiting the restaurant in Indore, I noticed how often printed menus go out of date and how helpful quick Veg/Non-veg filtering would be for families dining in.',
-    howItWorks: [
-      'Guests scan a table QR code to open the menu straight in their mobile browser—no app download needed.',
-      'Includes instant dish search, Veg / Non-veg dietary filters, and restaurant hours and location details.',
-      'Built with React and a clean API-driven menu structure so prices and seasonal dishes are easy to update.'
-    ],
-    technologies: ['React', 'REST API', 'CSS'],
-    image: '/menu.jpg',
-    imageCropClass: 'object-cover object-[50%_18%] scale-[1.12]',
-    liveLink: 'https://Pavilion-dine-menu.vercel.app',
-    codeLink: 'https://github.com/PsychoUdit/pavilion-dine-menu'
-  },
-  {
     id: 'travel-business-admin-panel',
     title: 'Travel Business Admin Panel',
     tag: 'Operations Dashboard',
+    featured: true,
+    highlight: 'Bookings, itineraries, revenue analytics & team inbox',
     category: 'webapp',
     year: '2026',
     description:
@@ -138,6 +128,29 @@ export const PROJECTS: ProjectItem[] = [
     imageCropClass: 'object-cover object-top',
     liveLink: 'https://travel-business-admin-panel.vercel.app',
     codeLink: 'https://github.com/PsychoUdit/travel-business-admin-panel'
+  },
+  {
+    id: 'dine-in-qr-menu',
+    title: 'Dine-In QR Menu',
+    tag: 'Client Project',
+    featured: true,
+    highlight: 'Zero-app mobile QR menu with live dietary filtering',
+    category: 'business',
+    year: '2025',
+    description:
+      'Created an interactive QR-code menu for a local restaurant I visited so guests can browse dishes right on their phones and the staff can update items without reprinting paper menus.',
+    whyItMatters:
+      'After visiting the restaurant in Indore, I noticed how often printed menus go out of date and how helpful quick Veg/Non-veg filtering would be for families dining in.',
+    howItWorks: [
+      'Guests scan a table QR code to open the menu straight in their mobile browser—no app download needed.',
+      'Includes instant dish search, Veg / Non-veg dietary filters, and restaurant hours and location details.',
+      'Built with React and a clean API-driven menu structure so prices and seasonal dishes are easy to update.'
+    ],
+    technologies: ['React', 'REST API', 'CSS'],
+    image: '/menu.jpg',
+    imageCropClass: 'object-cover object-[50%_18%] scale-[1.12]',
+    liveLink: 'https://Pavilion-dine-menu.vercel.app',
+    codeLink: 'https://github.com/PsychoUdit/pavilion-dine-menu'
   },
   {
     id: 'yash-trips',
@@ -183,17 +196,17 @@ export const PROJECTS: ProjectItem[] = [
   },
   {
     id: 'cinematic-studio-landing',
-    title: 'AURELIA — Studio Landing Page',
+    title: 'AURELIA — Studio Motion System',
     tag: 'Interactive UI',
     category: 'creative',
     year: '2026',
     description:
-      'A dark-theme digital studio landing page built to explore smooth scrolling, motion choreography, interactive testimonials, and refined editorial typography.',
+      'Custom motion architecture built from scratch with Next.js, Lenis, and Framer Motion—featuring scroll-synced section reveals, reduced-motion fallbacks, and an interactive client testimonial showcase.',
     whyItMatters:
-      'I built this concept project to push my frontend motion craft—combining Lenis smooth scroll and Framer Motion transitions while keeping page navigation responsive and clean.',
+      'Rather than relying on off-the-shelf templates, I engineered a custom choreography layer combining Lenis smooth scrolling with compositor-only transitions to keep frame pacing steady across desktop and mobile.',
     howItWorks: [
-      'Custom intro reveal, letter-by-letter hero choreography, and smooth scroll pacing via Lenis.',
-      'Structured sections covering studio capabilities, four-step process, project cards, and testimonial controls.',
+      'Custom scroll-linked pacing via Lenis with reduced-motion accessibility support and zero layout shift.',
+      'Modular capability breakdown, four-stage delivery workflow, and keyboard-accessible testimonial switcher.',
       'Built with Next.js, TypeScript, Framer Motion, Lenis, and Tailwind CSS.'
     ],
     technologies: ['Next.js', 'TypeScript', 'Framer Motion', 'Lenis'],
@@ -207,18 +220,18 @@ export const PROJECTS: ProjectItem[] = [
 export const MORE_GITHUB_REPOS: RepoArchiveItem[] = [
   {
     id: 'tution-app',
-    name: 'Tution-App — Student Teacher Booking System',
+    name: 'Tution-App — Role-Based Student & Teacher Booking',
     stack: ['JavaScript', 'Node.js', 'Firebase Auth'],
     description:
-      'Full-stack appointment booking app built as a college project with separate student, teacher, and admin dashboards.',
+      'Multi-role appointment scheduling app with separate Student, Teacher, and Admin workflows, Firebase authentication, and real-time slot approval tracking.',
     codeLink: 'https://github.com/PsychoUdit/Tution-App'
   },
   {
     id: 'codsoft-tasks',
-    name: 'CodSoft Internship Tasks',
-    stack: ['JavaScript', 'React', 'Node.js', 'HTML & CSS'],
+    name: 'Full-Stack Job Board & Blogging Platform (CodSoft)',
+    stack: ['React', 'Node.js', 'Express', 'REST APIs'],
     description:
-      'Complete repository of my CodSoft web development internship deliverables, including a job board, blogging platform, landing page, and keyboard calculator.',
+      'Production-focused internship builds including a dual-role Job Board (employer posting + candidate applications) and a multi-user Blogging Platform with authentication and CRUD APIs.',
     codeLink: 'https://github.com/PsychoUdit/CODSOFT_TASKSNO'
   }
 ];
@@ -251,35 +264,38 @@ export const SKILL_GROUPS: SkillGroup[] = [
   {
     id: 'frontend',
     title: 'Frontend',
+    subtitle: 'UI frameworks, styling & interactivity',
     items: [
       'React',
       'Next.js',
       'TypeScript',
       'JavaScript',
-      'HTML5',
-      'CSS3',
       'Tailwind CSS',
+      'HTML5 & CSS3',
+      'Framer Motion',
       'Bootstrap'
     ]
   },
   {
     id: 'backend',
     title: 'Backend & Databases',
+    subtitle: 'APIs, real-time data & persistence',
     items: [
       'Node.js',
       'Express',
-      'Java',
-      'JDBC',
       'REST APIs',
       'Supabase',
       'MongoDB',
-      'MySQL'
+      'MySQL',
+      'Java',
+      'JDBC'
     ]
   },
   {
     id: 'tools',
-    title: 'Tools',
-    items: ['Git', 'GitHub', 'Vite', 'Postman']
+    title: 'Tools & Deployment',
+    subtitle: 'Version control, testing & shipping',
+    items: ['Git', 'GitHub', 'Vercel', 'Vite', 'Firebase Auth', 'Postman']
   }
 ];
 

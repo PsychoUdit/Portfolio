@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MORE_GITHUB_REPOS, PROFILE, PROJECTS } from '../data/portfolioData';
+import {
+  EXPERIENCE_AND_EDUCATION,
+  MORE_GITHUB_REPOS,
+  PROFILE,
+  PROJECTS,
+  SKILL_GROUPS
+} from '../data/portfolioData';
 import {
   buildMailtoLink,
+  buildResumeHtml,
   computeCardMotion,
   computeCategorySwitchScrollTarget,
   computeEasedHorizontalProgress,
@@ -12,6 +19,7 @@ import {
   computeWindowScrollForHorizontalTrack,
   createSentMessageRecord,
   filterProjectsByCategory,
+  getFeaturedProjects,
   parseSentMessages,
   resolveActiveSectionId,
   validateContactForm
@@ -233,6 +241,45 @@ test('computeCategorySwitchScrollTarget anchors scroll to pin start only when sc
     800
   );
 });
+
+test('getFeaturedProjects returns 3 strong flagship projects with live demos and GitHub repos', () => {
+  const featured = getFeaturedProjects(PROJECTS, 3);
+  assert.equal(featured.length, 3);
+  assert.deepEqual(
+    featured.map((p) => p.id),
+    ['online-doctor-queue', 'travel-business-admin-panel', 'dine-in-qr-menu']
+  );
+  for (const project of featured) {
+    assert.ok(project.liveLink.startsWith('https://'));
+    assert.ok(project.codeLink.startsWith('https://github.com/'));
+  }
+});
+
+test('buildResumeHtml renders escaped ATS resume with identity, skills, top 3 projects, and links', () => {
+  const html = buildResumeHtml({
+    name: PROFILE.name,
+    subtitle: PROFILE.subtitle,
+    location: PROFILE.location,
+    email: PROFILE.email,
+    phoneDisplay: PROFILE.phoneDisplay,
+    githubUrl: PROFILE.githubUrl,
+    linkedinUrl: PROFILE.linkedinUrl,
+    summary: 'Full-stack developer <script>alert(1)</script>',
+    featuredProjects: getFeaturedProjects(PROJECTS, 3),
+    skills: SKILL_GROUPS,
+    experience: EXPERIENCE_AND_EDUCATION
+  });
+
+  assert.ok(html.includes(PROFILE.name));
+  assert.ok(html.includes(PROFILE.email));
+  assert.ok(html.includes(PROFILE.githubUrl));
+  assert.ok(html.includes('Online Doctor Queue'));
+  assert.ok(html.includes('Travel Business Admin Panel'));
+  assert.ok(html.includes('Dine-In QR Menu'));
+  assert.ok(!html.includes('<script>alert(1)</script>'));
+  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+});
+
 
 
 

@@ -128,3 +128,31 @@ html.lenis body {
   display: none;
 }
 
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  #printable-resume,
+  #printable-resume * {
+    visibility: visible;
+  }
+
+  #printable-resume {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    background: #ffffff !important;
+    color: #1c1917 !important;
+    padding: 0.4in !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
+

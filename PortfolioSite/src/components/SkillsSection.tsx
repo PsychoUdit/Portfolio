@@ -22,8 +22,11 @@ export function SkillsSection() {
                 <h3 className="font-display text-lg font-semibold tracking-tight text-[#1C1917] dark:text-[#F5F0EA]">
                   {group.title}
                 </h3>
+                <p className="mt-1 text-xs text-stone-500 dark:text-[#A99D91]">
+                  {group.subtitle}
+                </p>
 
-                <ul className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-stone-200 pt-5 dark:border-white/[0.08]">
+                <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-stone-200 pt-4 dark:border-white/[0.08]">
                   {group.items.map((skill) => (
                     <li
                       key={skill}
