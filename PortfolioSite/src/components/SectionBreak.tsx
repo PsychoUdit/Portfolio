@@ -57,6 +57,7 @@ export function SectionBreak({ index, label, className = '' }: SectionBreakProps
       <div className="flex items-center gap-4 sm:gap-5">
         <div
           data-visible={visible ? 'true' : 'false'}
+          data-variant="slide-right"
           className="reveal-item flex shrink-0 items-center gap-2.5 text-xs tracking-[0.14em] uppercase"
         >
           <span className="font-mono font-medium tabular-nums text-[#9A6B3B] dark:text-[#D4A574]">
@@ -73,13 +74,18 @@ export function SectionBreak({ index, label, className = '' }: SectionBreakProps
             data-visible={visible ? 'true' : 'false'}
             className="section-break-rule absolute inset-0 bg-gradient-to-r from-[#B07E49]/75 via-[#B07E49]/25 to-transparent dark:from-[#D4A574]/70 dark:via-[#D4A574]/22 dark:to-transparent"
           />
+          <div
+            data-visible={visible ? 'true' : 'false'}
+            className="section-break-shimmer pointer-events-none absolute inset-y-0 left-0 w-28 bg-gradient-to-r from-transparent via-[#D4A574] to-transparent dark:via-[#F3D2AA]"
+          />
         </div>
 
         <span
-          className={`h-1.5 w-1.5 shrink-0 rotate-45 transition-opacity duration-500 ${
+          data-visible={visible ? 'true' : 'false'}
+          className={`section-break-diamond h-1.5 w-1.5 shrink-0 ${
             visible
-              ? 'bg-[#B07E49]/65 opacity-100 dark:bg-[#D4A574]/60'
-              : 'bg-stone-300 opacity-30 dark:bg-white/20'
+              ? 'bg-[#B07E49]/75 dark:bg-[#D4A574]/75'
+              : 'bg-stone-300 dark:bg-white/20'
           }`}
         />
       </div>

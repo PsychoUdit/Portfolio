@@ -7,11 +7,11 @@ import { ServicesSection } from './components/ServicesSection';
 import { SkillsSection } from './components/SkillsSection';
 import { ExperienceSection } from './components/ExperienceSection';
 import { AboutSection } from './components/AboutSection';
-import { ContactSection } from './components/ContactSection';
+import { ContactSection, type PreselectedInquiry } from './components/ContactSection';
 import { ProjectModal } from './components/ProjectModal';
 import { ResumeModal } from './components/ResumeModal';
 import { SectionBreak } from './components/SectionBreak';
-import type { ProjectItem } from './data/portfolioData';
+import { PROJECTS, type ProjectItem, type ServiceOffering } from './data/portfolioData';
 import {
   computePageScrollProgress,
   resolveActiveSectionId
@@ -42,6 +42,7 @@ export function App() {
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
   const [resumeOpen, setResumeOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('home');
+  const [preselectedInquiry, setPreselectedInquiry] = useState<PreselectedInquiry | null>(null);
 
   const lenisRef = useRef<Lenis | null>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
@@ -248,6 +249,18 @@ export function App() {
     }
   }, [scrollToTarget]);
 
+  const handleInquireService = useCallback(
+    (service: ServiceOffering) => {
+      setPreselectedInquiry({
+        topic: service.contactTopic,
+        serviceTitle: service.title,
+        nonce: Date.now()
+      });
+      scrollToContact();
+    },
+    [scrollToContact]
+  );
+
   const handleOpenResume = useCallback(() => {
     setResumeOpen(true);
   }, []);
@@ -280,7 +293,7 @@ export function App() {
         />
 
         <SectionBreak index="02" label="What I Do" />
-        <ServicesSection />
+        <ServicesSection onInquireService={handleInquireService} />
 
         <SectionBreak index="03" label="Stack" />
         <SkillsSection />
@@ -292,11 +305,16 @@ export function App() {
         <AboutSection />
 
         <SectionBreak index="06" label="Contact" />
-        <ContactSection onOpenResume={handleOpenResume} />
+        <ContactSection
+          onOpenResume={handleOpenResume}
+          preselectedInquiry={preselectedInquiry}
+        />
       </main>
 
       <ProjectModal
+        projects={PROJECTS}
         project={selectedProject}
+        onSelectProject={setSelectedProject}
         onClose={() => setSelectedProject(null)}
       />
 

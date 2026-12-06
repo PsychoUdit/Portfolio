@@ -6,7 +6,8 @@ import {
   PROJECTS,
   SKILL_GROUPS
 } from '../data/portfolioData';
-import { buildResumeHtml, getFeaturedProjects } from '../utils/portfolioLogic';
+import { getFeaturedProjects } from '../utils/portfolioLogic';
+import { buildResumePdfBytes } from '../utils/resumePdf';
 
 interface ResumeModalProps {
   open: boolean;
@@ -42,7 +43,7 @@ export function ResumeModal({ open, onClose }: ResumeModalProps) {
   }
 
   const handleDownloadResume = () => {
-    const html = buildResumeHtml({
+    const pdfBytes = buildResumePdfBytes({
       name: PROFILE.name,
       subtitle: PROFILE.subtitle,
       location: PROFILE.location,
@@ -56,11 +57,11 @@ export function ResumeModal({ open, onClose }: ResumeModalProps) {
       experience: EXPERIENCE_AND_EDUCATION
     });
 
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const blob = new Blob([pdfBytes], { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'Udit_Chouhan_Resume.html';
+    link.download = 'Udit_Chouhan_Resume.pdf';
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -105,7 +106,7 @@ export function ResumeModal({ open, onClose }: ResumeModalProps) {
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#D4A574] px-3.5 py-2 text-xs font-semibold text-[#14110E] transition-colors hover:bg-[#E0B483] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] whitespace-nowrap cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              Download Resume
+              Download PDF
             </button>
 
             <button
@@ -114,7 +115,7 @@ export function ResumeModal({ open, onClose }: ResumeModalProps) {
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium text-[#1C1917] transition-colors hover:border-[#B07E49] hover:text-[#9A6B3B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] dark:border-white/[0.12] dark:bg-[#12100E] dark:text-[#F5F0EA] dark:hover:border-[#D4A574]/50 dark:hover:text-[#D4A574] whitespace-nowrap cursor-pointer"
             >
               <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-              Print / Save PDF
+              Print
             </button>
 
             <button

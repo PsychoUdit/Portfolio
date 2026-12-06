@@ -1,14 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 
+export type RevealVariant =
+  | 'fade-up'
+  | 'slide-right'
+  | 'slide-left'
+  | 'flip-up'
+  | 'zoom-spring'
+  | 'clip-reveal';
+
 interface RevealOnScrollProps {
   children: React.ReactNode;
   delayMs?: number;
+  variant?: RevealVariant;
   className?: string;
 }
 
 export function RevealOnScroll({
   children,
   delayMs = 0,
+  variant = 'fade-up',
   className = ''
 }: RevealOnScrollProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -56,6 +66,7 @@ export function RevealOnScroll({
     <div
       ref={ref}
       data-visible={visible ? 'true' : 'false'}
+      data-variant={variant}
       style={delayMs > 0 ? { transitionDelay: `${delayMs}ms` } : undefined}
       className={`reveal-item ${className}`}
     >

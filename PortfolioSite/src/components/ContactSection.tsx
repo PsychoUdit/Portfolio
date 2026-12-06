@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowUpRight,
   Check,
   Copy,
@@ -8,15 +9,20 @@ import {
   Loader2,
   Mail,
   MapPin,
+  MessageCircle,
   Phone,
+  RefreshCw,
   Send
 } from 'lucide-react';
 import { PROFILE } from '../data/portfolioData';
 import {
+  buildContactPayload,
   buildMailtoLink,
+  buildWhatsAppLink,
   CONTACT_TOPICS,
   createSentMessageRecord,
   parseSentMessages,
+  resolveContactEndpoint,
   validateContactForm,
   type ContactFormInput,
   type ContactTopic,
@@ -25,21 +31,35 @@ import {
 } from '../utils/portfolioLogic';
 import { RevealOnScroll } from './RevealOnScroll';
 
+export interface PreselectedInquiry {
+  topic: ContactTopic;
+  serviceTitle: string;
+  nonce: number;
+}
+
 interface ContactSectionProps {
   onOpenResume: () => void;
+  preselectedInquiry?: PreselectedInquiry | null;
 }
 
 const STORAGE_KEY = 'udit-portfolio-sent-messages';
+const SUBMIT_TIMEOUT_MS = 10000;
 
-export function ContactSection({ onOpenResume }: ContactSectionProps) {
+export function ContactSection({
+  onOpenResume,
+  preselectedInquiry
+}: ContactSectionProps) {
   const [form, setForm] = useState<ContactFormInput>({
     name: '',
     email: '',
     topic: null,
     message: ''
   });
+  const [honeypot, setHoneypot] = useState('');
   const [errors, setErrors] = useState<ContactValidationErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
+  const [activeServiceContext, setActiveServiceContext] = useState<string | null>(null);
   const [lastSent, setLastSent] = useState<SentMessageRecord | null>(null);
   const [sentHistory, setSentHistory] = useState<SentMessageRecord[]>(() => {
     try {
@@ -49,6 +69,7 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
     }
   });
   const [copiedField, setCopiedField] = useState<'email' | 'phone' | null>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     try {
@@ -57,6 +78,25 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
       // ignore storage quota failures
     }
   }, [sentHistory]);
+
+  // Apply service pre-selection when a visitor clicks a Services card CTA
+  useEffect(() => {
+    if (!preselectedInquiry) {
+      return;
+    }
+    setLastSent(null);
+    setDeliveryError(null);
+    setForm((prev) => ({
+      ...prev,
+      topic: preselectedInquiry.topic
+    }));
+    setActiveServiceContext(preselectedInquiry.serviceTitle);
+
+    const focusTimer = window.setTimeout(() => {
+      nameInputRef.current?.focus({ preventScroll: true });
+    }, 650);
+    return () => window.clearTimeout(focusTimer);
+  }, [preselectedInquiry]);
 
   const handleCopy = async (field: 'email' | 'phone', value: string) => {
     try {
@@ -71,6 +111,7 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
   };
 
   const toggleTopic = (topic: ContactTopic) => {
+    setActiveServiceContext(null);
     setForm((prev) => ({
       ...prev,
       topic: prev.topic === topic ? null : topic
@@ -82,6 +123,9 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
   ) => {
     const { name, value } = event.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+    if (deliveryError) {
+      setDeliveryError(null);
+    }
     setErrors((prev) => {
       if (!prev[name as keyof ContactValidationErrors]) {
         return prev;
@@ -92,8 +136,7 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
     });
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submitForm = async () => {
     const validation = validateContactForm(form);
     if (!validation.isValid) {
       setErrors(validation.errors);
@@ -101,35 +144,121 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
     }
 
     setErrors({});
-    setIsSubmitting(true);
+    setDeliveryError(null);
 
+    // Silently short-circuit automated bot submissions filling the hidden honeypot
+    if (honeypot.trim().length > 0) {
+      const record = createSentMessageRecord(form, new Date().toISOString(), 'sent');
+      setLastSent(record);
+      setForm({ name: '', email: '', topic: null, message: '' });
+      setActiveServiceContext(null);
+      return;
+    }
+
+    setIsSubmitting(true);
     const snapshot: ContactFormInput = { ...form };
-    window.setTimeout(() => {
-      const record = createSentMessageRecord(snapshot, new Date().toISOString());
+    const endpoint = resolveContactEndpoint(
+      PROFILE.email,
+      import.meta.env.VITE_CONTACT_ENDPOINT
+    );
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), SUBMIT_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify(buildContactPayload(snapshot)),
+        signal: controller.signal
+      });
+
+      let parsedBody: { success?: boolean | string; ok?: boolean } | null = null;
+      try {
+        parsedBody = await response.json();
+      } catch {
+        // Some custom endpoints return empty 200/204 bodies
+      }
+
+      const explicitlyFailed =
+        parsedBody !== null &&
+        (parsedBody.success === false || parsedBody.success === 'false' || parsedBody.ok === false);
+
+      if (!response.ok || explicitlyFailed) {
+        throw new Error('Delivery endpoint rejected request');
+      }
+
+      const record = createSentMessageRecord(snapshot, new Date().toISOString(), 'sent');
       setLastSent(record);
       setSentHistory((prev) => [record, ...prev]);
       setForm({ name: '', email: '', topic: null, message: '' });
+      setActiveServiceContext(null);
+    } catch {
+      setDeliveryError(
+        'Could not reach the email delivery service right now. You can retry below, or send this exact message directly on WhatsApp or via your email app.'
+      );
+    } finally {
+      window.clearTimeout(timeoutId);
       setIsSubmitting(false);
-    }, 450);
+    }
   };
 
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void submitForm();
+  };
+
+  const whatsappDirectHref = buildWhatsAppLink(
+    PROFILE.whatsappDigits,
+    PROFILE.whatsappDefaultMessage
+  );
+
   return (
-    <section id="contact" className="pt-6 pb-12 lg:pt-8">
+    <section id="contact" className="overflow-x-clip pt-6 pb-12 lg:pt-8">
       <div className="mx-auto max-w-6xl px-6">
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
-          {/* Left Column: Direct Contact Details & Copy Controls */}
-          <RevealOnScroll className="lg:col-span-5">
+          {/* Left Column: Direct Contact Details, WhatsApp & Copy Controls */}
+          <RevealOnScroll variant="slide-right" className="lg:col-span-5">
             <h2 className="font-display text-3xl font-bold tracking-tight text-[#1C1917] sm:text-4xl dark:text-[#F5F0EA]">
               Let&apos;s Work Together
             </h2>
 
             <p className="mt-4 text-base leading-relaxed text-stone-600 dark:text-[#C5BBB0]">
-              Need a website for your business, have an app idea, or looking to hire a developer? Drop a message below or reach out directly—I usually reply within a few hours.
+              Need a website for your business, have an app idea, or looking to hire a developer? Drop a message below or reach out on WhatsApp or email—I usually reply within a few hours.
             </p>
 
             <div className="mt-8 space-y-4">
+              {/* WhatsApp Direct Row */}
+              <a
+                href={whatsappDirectHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex items-center justify-between gap-3 rounded-xl border border-[#B07E49]/35 bg-[#D4A574]/10 px-4 py-3.5 transition-all duration-200 hover:translate-x-1 hover:border-[#B07E49] hover:bg-[#D4A574]/16 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] dark:border-[#D4A574]/30 dark:bg-[#D4A574]/[0.08] dark:hover:border-[#D4A574]/60 dark:hover:bg-[#D4A574]/[0.14]"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <MessageCircle
+                    className="h-4 w-4 shrink-0 text-[#9A6B3B] dark:text-[#D4A574]"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs text-stone-600 dark:text-[#B8ADA2]">
+                      WhatsApp · Fastest Reply
+                    </p>
+                    <p className="truncate text-sm font-semibold text-[#1C1917] transition-colors group-hover:text-[#9A6B3B] dark:text-[#F5F0EA] dark:group-hover:text-[#D4A574]">
+                      Chat on WhatsApp
+                    </p>
+                  </div>
+                </div>
+                <ArrowUpRight
+                  className="h-4 w-4 shrink-0 text-[#9A6B3B] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 dark:text-[#D4A574]"
+                  aria-hidden="true"
+                />
+              </a>
+
               {/* Email Row with Copy Tooltip */}
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3.5 dark:border-white/[0.08] dark:bg-[#1A1714]">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3.5 transition-all duration-200 hover:translate-x-1 hover:border-[#B07E49]/35 dark:border-white/[0.08] dark:bg-[#1A1714] dark:hover:border-[#D4A574]/30">
                 <div className="flex min-w-0 items-center gap-3">
                   <Mail
                     className="h-4 w-4 shrink-0 text-[#9A6B3B] dark:text-[#D4A574]"
@@ -171,7 +300,7 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
               </div>
 
               {/* Phone Row with Copy Tooltip */}
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3.5 dark:border-white/[0.08] dark:bg-[#1A1714]">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3.5 transition-all duration-200 hover:translate-x-1 hover:border-[#B07E49]/35 dark:border-white/[0.08] dark:bg-[#1A1714] dark:hover:border-[#D4A574]/30">
                 <div className="flex min-w-0 items-center gap-3">
                   <Phone
                     className="h-4 w-4 shrink-0 text-[#9A6B3B] dark:text-[#D4A574]"
@@ -218,7 +347,7 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
                   href={PROFILE.linkedinUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white px-4 py-3.5 transition-colors hover:border-[#B07E49] dark:border-white/[0.08] dark:bg-[#1A1714] dark:hover:border-[#D4A574]/50"
+                  className="group flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white px-4 py-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#B07E49] dark:border-white/[0.08] dark:bg-[#1A1714] dark:hover:border-[#D4A574]/50"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <svg
@@ -237,7 +366,7 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
                     </div>
                   </div>
                   <ArrowUpRight
-                    className="h-4 w-4 shrink-0 text-stone-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#9A6B3B] dark:text-[#A99D91] dark:group-hover:text-[#D4A574]"
+                    className="h-4 w-4 shrink-0 text-stone-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#9A6B3B] dark:text-[#A99D91] dark:group-hover:text-[#D4A574]"
                     aria-hidden="true"
                   />
                 </a>
@@ -245,7 +374,7 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
                 <button
                   type="button"
                   onClick={onOpenResume}
-                  className="group flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white px-4 py-3.5 text-left transition-colors hover:border-[#B07E49] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] dark:border-white/[0.08] dark:bg-[#1A1714] dark:hover:border-[#D4A574]/50 cursor-pointer"
+                  className="group flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white px-4 py-3.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[#B07E49] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] dark:border-white/[0.08] dark:bg-[#1A1714] dark:hover:border-[#D4A574]/50 cursor-pointer"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <FileText
@@ -255,7 +384,7 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
                     <div className="min-w-0">
                       <p className="text-xs text-stone-500 dark:text-[#A99D91]">Resume</p>
                       <p className="truncate text-sm font-medium text-[#1C1917] transition-colors group-hover:text-[#9A6B3B] dark:text-[#F5F0EA] dark:group-hover:text-[#D4A574]">
-                        View / Save
+                        View / PDF
                       </p>
                     </div>
                   </div>
@@ -282,19 +411,19 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
             </div>
           </RevealOnScroll>
 
-          {/* Right Column: Low-Friction Contact Form */}
-          <RevealOnScroll delayMs={80} className="lg:col-span-7">
-            <div className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8 dark:border-white/[0.08] dark:bg-[#1A1714]">
+          {/* Right Column: Real-Delivery Contact Form */}
+          <RevealOnScroll variant="zoom-spring" delayMs={120} className="lg:col-span-7">
+            <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8 dark:border-white/[0.08] dark:bg-[#1A1714]">
               {lastSent ? (
                 <div role="status" aria-live="polite" className="py-4">
                   <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#D4A574]/20 text-[#9A6B3B] dark:text-[#D4A574]">
                     <Check className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <h3 className="mt-4 font-display text-2xl font-semibold text-[#1C1917] dark:text-[#F5F0EA]">
-                    Thanks for reaching out, {lastSent.name}.
+                    Message sent, {lastSent.name}.
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-[#C5BBB0]">
-                    Your message has been saved below. To make sure it hits my inbox right away, you can also send it directly via your email app with everything pre-filled.
+                    Your inquiry is on its way to my inbox ({PROFILE.email}). Need a quicker answer? You can also continue the thread on WhatsApp.
                   </p>
 
                   <div className="mt-5 rounded-xl border border-stone-200 bg-[#FAF8F5] p-4 text-sm dark:border-white/[0.08] dark:bg-[#12100E]">
@@ -309,22 +438,24 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
 
                   <div className="mt-6 flex flex-wrap items-center gap-3">
                     <a
-                      href={buildMailtoLink(PROFILE.email, {
+                      href={buildWhatsAppLink(PROFILE.whatsappDigits, {
                         name: lastSent.name,
                         email: lastSent.email,
                         topic: lastSent.topic,
                         message: lastSent.message
                       })}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#D4A574] px-5 py-2.5 text-sm font-semibold text-[#14110E] transition-colors hover:bg-[#E0B483] whitespace-nowrap"
                     >
-                      Open in Email App
-                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                      <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                      Continue on WhatsApp
                     </a>
 
                     <button
                       type="button"
                       onClick={() => setLastSent(null)}
-                      className="inline-flex min-h-[44px] items-center rounded-lg border border-stone-300 px-4 py-2.5 text-sm font-medium text-[#1C1917] transition-colors hover:border-[#B07E49] dark:border-white/[0.12] dark:text-[#F5F0EA] dark:hover:border-[#D4A574]/50 cursor-pointer"
+                      className="inline-flex min-h-[44px] items-center rounded-lg border border-stone-300 px-4 py-2.5 text-sm font-medium text-[#1C1917] transition-colors hover:border-[#B07E49] dark:border-white/[0.12] dark:text-[#F5F0EA] dark:hover:border-[#D4A574]/50 whitespace-nowrap cursor-pointer"
                     >
                       Send Another Message
                     </button>
@@ -332,6 +463,20 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                  {/* Honeypot anti-spam field */}
+                  <div className="sr-only" aria-hidden="true">
+                    <label htmlFor="contact-company-website">Website</label>
+                    <input
+                      id="contact-company-website"
+                      name="companyWebsite"
+                      type="text"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={honeypot}
+                      onChange={(e) => setHoneypot(e.target.value)}
+                    />
+                  </div>
+
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div>
                       <label
@@ -341,6 +486,7 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
                         Your Name
                       </label>
                       <input
+                        ref={nameInputRef}
                         id="contact-name"
                         name="name"
                         type="text"
@@ -394,14 +540,21 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
                     </div>
                   </div>
 
-                  {/* Optional Quick-Select Topics Above Message Box */}
+                  {/* Quick-Select Topics Above Message Box */}
                   <div>
-                    <span className="block text-sm font-medium text-[#1C1917] dark:text-[#F5F0EA]">
-                      What are you looking for?{' '}
-                      <span className="font-normal text-stone-500 dark:text-[#A99D91]">
-                        (Optional)
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="block text-sm font-medium text-[#1C1917] dark:text-[#F5F0EA]">
+                        What are you looking for?{' '}
+                        <span className="font-normal text-stone-500 dark:text-[#A99D91]">
+                          (Optional)
+                        </span>
                       </span>
-                    </span>
+                      {activeServiceContext ? (
+                        <span className="font-mono text-xs text-[#9A6B3B] dark:text-[#D4A574]">
+                          Selected from {activeServiceContext}
+                        </span>
+                      ) : null}
+                    </div>
                     <div
                       role="group"
                       aria-label="Quick select inquiry topic"
@@ -415,9 +568,9 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
                             type="button"
                             aria-pressed={isSelected}
                             onClick={() => toggleTopic(topic)}
-                            className={`min-h-[38px] rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                            className={`min-h-[38px] rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 hover:-translate-y-0.5 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer ${
                               isSelected
-                                ? 'border-[#D4A574] bg-[#D4A574]/15 text-[#8A5D30] dark:text-[#E5BC90]'
+                                ? 'border-[#D4A574] bg-[#D4A574]/15 text-[#8A5D30] shadow-xs dark:text-[#E5BC90]'
                                 : 'border-stone-200 bg-[#FAF8F5] text-stone-600 hover:border-stone-300 hover:text-[#1C1917] dark:border-white/[0.1] dark:bg-[#12100E] dark:text-[#B8ADA2] dark:hover:border-white/[0.2] dark:hover:text-[#F5F0EA]'
                             }`}
                           >
@@ -457,11 +610,59 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
                     ) : null}
                   </div>
 
+                  {/* Graceful Delivery Fallback Notice (preserves form input) */}
+                  {deliveryError ? (
+                    <div
+                      role="alert"
+                      className="rounded-xl border border-amber-500/35 bg-amber-50/80 p-4 dark:border-amber-400/25 dark:bg-amber-950/25"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <AlertCircle
+                          className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300"
+                          aria-hidden="true"
+                        />
+                        <div className="text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+                          <p className="font-semibold">Direct delivery unavailable</p>
+                          <p className="mt-1 text-amber-900/90 dark:text-amber-200/90">
+                            {deliveryError}
+                          </p>
+                          <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => void submitForm()}
+                              disabled={isSubmitting}
+                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-700/30 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 transition-colors hover:border-amber-700 dark:border-amber-300/25 dark:bg-[#1A1714] dark:text-amber-100 dark:hover:border-amber-300/60 whitespace-nowrap cursor-pointer"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                              Retry
+                            </button>
+                            <a
+                              href={buildWhatsAppLink(PROFILE.whatsappDigits, form)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#D4A574] px-3 py-1.5 text-xs font-semibold text-[#14110E] transition-colors hover:bg-[#E0B483] whitespace-nowrap"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                              Send via WhatsApp
+                            </a>
+                            <a
+                              href={buildMailtoLink(PROFILE.email, form)}
+                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:border-[#B07E49] dark:border-white/[0.15] dark:bg-[#1A1714] dark:text-[#F5F0EA] dark:hover:border-[#D4A574]/50 whitespace-nowrap"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                              Open in Email App
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+
                   <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#D4A574] px-6 py-2.5 text-sm font-semibold text-[#14110E] transition-colors duration-150 hover:bg-[#E0B483] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] disabled:opacity-70 whitespace-nowrap cursor-pointer"
+                      className="btn-gold-sheen group inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#D4A574] px-6 py-2.5 text-sm font-semibold text-[#14110E] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#E0B483] hover:shadow-[0_10px_24px_-10px_rgba(212,165,116,0.65)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4A574] disabled:opacity-70 whitespace-nowrap cursor-pointer"
                     >
                       {isSubmitting ? (
                         <>
@@ -470,7 +671,10 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
                         </>
                       ) : (
                         <>
-                          <Send className="h-4 w-4" aria-hidden="true" />
+                          <Send
+                            className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                            aria-hidden="true"
+                          />
                           Send Message
                         </>
                       )}
@@ -478,10 +682,14 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
 
                     {sentHistory.length > 0 ? (
                       <span className="font-mono text-xs text-stone-500 tabular-nums dark:text-[#A99D91]">
-                        {sentHistory.length} saved inquiry
-                        {sentHistory.length === 1 ? '' : 's'} in this browser
+                        {sentHistory.length} sent inquiry
+                        {sentHistory.length === 1 ? '' : 's'}
                       </span>
-                    ) : null}
+                    ) : (
+                      <span className="text-xs text-stone-500 dark:text-[#A99D91]">
+                        Delivered straight to {PROFILE.email}
+                      </span>
+                    )}
                   </div>
                 </form>
               )}
@@ -508,6 +716,14 @@ export function ContactSection({ onOpenResume }: ContactSectionProps) {
               className="transition-colors hover:text-[#1C1917] dark:hover:text-[#F5F0EA]"
             >
               LinkedIn
+            </a>
+            <a
+              href={whatsappDirectHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition-colors hover:text-[#1C1917] dark:hover:text-[#F5F0EA]"
+            >
+              WhatsApp
             </a>
             <a
               href={`mailto:${PROFILE.email}`}

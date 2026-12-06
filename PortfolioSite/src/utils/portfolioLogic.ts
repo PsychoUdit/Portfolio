@@ -8,12 +8,14 @@ import type {
 export type ContactTopic =
   | 'Business Website'
   | 'Web App / MVP'
+  | 'Booking / QR / Queue Tool'
   | 'Freelance Help'
   | 'Full-Time / Role';
 
 export const CONTACT_TOPICS: ContactTopic[] = [
   'Business Website',
   'Web App / MVP',
+  'Booking / QR / Queue Tool',
   'Freelance Help',
   'Full-Time / Role'
 ];
@@ -36,6 +38,8 @@ export interface ContactValidationResult {
   errors: ContactValidationErrors;
 }
 
+export type DeliveryStatus = 'sent' | 'fallback';
+
 export interface SentMessageRecord {
   id: string;
   name: string;
@@ -43,6 +47,7 @@ export interface SentMessageRecord {
   topic: ContactTopic | null;
   message: string;
   sentAt: string;
+  deliveryStatus?: DeliveryStatus;
 }
 
 export function filterProjectsByCategory(
@@ -100,9 +105,61 @@ export function buildMailtoLink(toEmail: string, input: ContactFormInput): strin
   return `mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyLines.join('\n'))}`;
 }
 
+export function buildWhatsAppLink(
+  phoneDigits: string,
+  payload?: string | ContactFormInput
+): string {
+  const cleanDigits = phoneDigits.replace(/\D/g, '');
+  let text = '';
+
+  if (typeof payload === 'string') {
+    text = payload.trim();
+  } else if (payload) {
+    const lines = ['Hi Udit,'];
+    if (payload.topic) {
+      lines.push(`Topic: ${payload.topic}`);
+    }
+    if (payload.message.trim()) {
+      lines.push('', payload.message.trim());
+    }
+    if (payload.name.trim()) {
+      const emailPart = payload.email.trim() ? ` (${payload.email.trim()})` : '';
+      lines.push('', `— ${payload.name.trim()}${emailPart}`);
+    }
+    text = lines.join('\n');
+  }
+
+  return text
+    ? `https://wa.me/${cleanDigits}?text=${encodeURIComponent(text)}`
+    : `https://wa.me/${cleanDigits}`;
+}
+
+export function resolveContactEndpoint(email: string, customEndpoint?: string): string {
+  const trimmed = customEndpoint?.trim();
+  if (trimmed) {
+    return trimmed;
+  }
+  return `https://formsubmit.co/ajax/${encodeURIComponent(email.trim())}`;
+}
+
+export function buildContactPayload(input: ContactFormInput): Record<string, string> {
+  const topicLabel = input.topic ?? 'General Inquiry';
+  return {
+    name: input.name.trim(),
+    email: input.email.trim(),
+    topic: topicLabel,
+    message: input.message.trim(),
+    _subject: `${topicLabel} — Portfolio Inquiry from ${input.name.trim()}`,
+    _replyto: input.email.trim(),
+    _template: 'table',
+    _captcha: 'false'
+  };
+}
+
 export function createSentMessageRecord(
   input: ContactFormInput,
-  nowIso: string
+  nowIso: string,
+  deliveryStatus: DeliveryStatus = 'sent'
 ): SentMessageRecord {
   const hash = Math.abs(
     Array.from(`${nowIso}-${input.email}-${input.name}`).reduce(
@@ -120,7 +177,8 @@ export function createSentMessageRecord(
     email: input.email.trim(),
     topic: input.topic,
     message: input.message.trim(),
-    sentAt: nowIso
+    sentAt: nowIso,
+    deliveryStatus
   };
 }
 
@@ -474,6 +532,315 @@ export function buildResumeHtml(input: ResumeDocumentInput): string {
 </body>
 </html>`;
 }
+
+export function getAdjacentProjectIndex(
+  currentIndex: number,
+  total: number,
+  delta: -1 | 1
+): number {
+  if (total <= 0) {
+    return -1;
+  }
+  const safeCurrent = ((currentIndex % total) + total) % total;
+  return (safeCurrent + delta + total) % total;
+}
+
+export interface GitHubUserPayload {
+  public_repos?: number;
+  followers?: number;
+  updated_at?: string;
+}
+
+export interface GitHubRepoPayload {
+  language?: string | null;
+  stargazers_count?: number;
+  pushed_at?: string | null;
+  fork?: boolean;
+}
+
+export interface GitHubActivitySummary {
+  publicRepos: number;
+  totalStars: number;
+  topLanguages: string[];
+  lastPushedLabel: string | null;
+}
+
+export function summarizeGitHubActivity(
+  user: GitHubUserPayload,
+  repos: ReadonlyArray<GitHubRepoPayload>
+): GitHubActivitySummary {
+  const ownRepos = repos.filter((repo) => !repo.fork);
+  const publicRepos =
+    typeof user.public_repos === 'number' && user.public_repos >= 0
+      ? user.public_repos
+      : ownRepos.length;
+
+  let totalStars = 0;
+  const languageCounts = new Map<string, number>();
+  let latestPushMs = 0;
+
+  for (const repo of ownRepos) {
+    if (typeof repo.stargazers_count === 'number' && repo.stargazers_count > 0) {
+      totalStars += repo.stargazers_count;
+    }
+    if (typeof repo.language === 'string' && repo.language.trim()) {
+      const lang = repo.language.trim();
+      languageCounts.set(lang, (languageCounts.get(lang) ?? 0) + 1);
+    }
+    if (typeof repo.pushed_at === 'string') {
+      const ms = Date.parse(repo.pushed_at);
+      if (!Number.isNaN(ms) && ms > latestPushMs) {
+        latestPushMs = ms;
+      }
+    }
+  }
+
+  const topLanguages = Array.from(languageCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 3)
+    .map(([lang]) => lang);
+
+  let lastPushedLabel: string | null = null;
+  if (latestPushMs > 0) {
+    lastPushedLabel = new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC'
+    }).format(new Date(latestPushMs));
+  }
+
+  return {
+    publicRepos,
+    totalStars,
+    topLanguages,
+    lastPushedLabel
+  };
+}
+
+export function normalizeCircularIndex(index: number, total: number): number {
+  if (total <= 0) {
+    return 0;
+  }
+  return ((Math.round(index) % total) + total) % total;
+}
+
+/**
+ * Computes the signed shortest circular offset of `itemIndex` relative to a
+ * continuous `virtualPos` around a ring of length `total`, in the half-open
+ * range (-total / 2, total / 2].
+ */
+export function computeCircularOffset(
+  itemIndex: number,
+  virtualPos: number,
+  total: number
+): number {
+  if (total <= 1) {
+    return 0;
+  }
+  let diff = ((itemIndex - virtualPos) % total + total) % total;
+  if (diff > total / 2) {
+    diff -= total;
+  }
+  return Math.abs(diff) < 1e-9 ? 0 : diff;
+}
+
+/**
+ * Computes the shortest signed integer step delta to travel from `fromIndex`
+ * to `toIndex` around a circular ring of length `total`.
+ */
+export function computeShortestCircularDelta(
+  fromIndex: number,
+  toIndex: number,
+  total: number
+): number {
+  if (total <= 1) {
+    return 0;
+  }
+  const from = normalizeCircularIndex(fromIndex, total);
+  const to = normalizeCircularIndex(toIndex, total);
+  let delta = ((to - from) % total + total) % total;
+  if (delta > total / 2) {
+    delta -= total;
+  }
+  return delta;
+}
+
+export interface CircularCardLayoutParams {
+  itemIndex: number;
+  virtualPos: number;
+  total: number;
+  spacing: number;
+  velocity?: number;
+}
+
+export interface CircularCardLayout {
+  offset: number;
+  translateX: number;
+  translateY: number;
+  scale: number;
+  rotateY: number;
+  rotateZ: number;
+  opacity: number;
+  blurPx: number;
+  brightness: number;
+  zIndex: number;
+  isInteractive: boolean;
+  isActive: boolean;
+}
+
+export interface CarouselSpringState {
+  position: number;
+  velocity: number;
+  settled: boolean;
+}
+
+export interface CarouselSpringParams {
+  position: number;
+  velocity: number;
+  target: number;
+  dt: number;
+  stiffness?: number;
+  damping?: number;
+}
+
+/**
+ * Semi-implicit Euler underdamped spring step for tactile carousel motion with
+ * smooth acceleration, subtle natural overshoot, and clean magnetic settle.
+ */
+export function stepCarouselSpring({
+  position,
+  velocity,
+  target,
+  dt,
+  stiffness = 175,
+  damping = 17.5
+}: CarouselSpringParams): CarouselSpringState {
+  const safeDt = clamp(dt, 0.001, 0.04);
+  const displacement = target - position;
+  const springAccel = displacement * stiffness - velocity * damping;
+  const nextVelocity = velocity + springAccel * safeDt;
+  const nextPosition = position + nextVelocity * safeDt;
+
+  const isSettled =
+    Math.abs(target - nextPosition) < 0.0008 && Math.abs(nextVelocity) < 0.004;
+
+  if (isSettled) {
+    return { position: target, velocity: 0, settled: true };
+  }
+
+  return {
+    position: nextPosition,
+    velocity: nextVelocity,
+    settled: false
+  };
+}
+
+/**
+ * Computes smooth horizontal circular-arc placement for a card at `itemIndex`
+ * given a continuous `virtualPos` and instantaneous angular `velocity`.
+ * For `total >= 3`, opacity smoothly reaches 0 before the backside wrap seam
+ * (`total / 2`) so cards never visibly jump across the stage.
+ */
+export function computeCircularCardLayout({
+  itemIndex,
+  virtualPos,
+  total,
+  spacing,
+  velocity = 0
+}: CircularCardLayoutParams): CircularCardLayout {
+  if (total <= 1) {
+    return {
+      offset: 0,
+      translateX: 0,
+      translateY: 0,
+      scale: 1,
+      rotateY: 0,
+      rotateZ: 0,
+      opacity: 1,
+      blurPx: 0,
+      brightness: 1,
+      zIndex: 30,
+      isInteractive: true,
+      isActive: true
+    };
+  }
+
+  const bankLean = clamp(velocity * 2.1, -6.5, 6.5);
+
+  if (total === 2) {
+    const normalized = ((virtualPos % 2) + 2) % 2;
+    const t = normalized <= 1 ? normalized : 2 - normalized;
+    const signedOffset = itemIndex === 0 ? -t : 1 - t;
+    const absOffset = Math.abs(signedOffset);
+
+    return {
+      offset: Number(signedOffset.toFixed(4)),
+      translateX: Number((signedOffset * spacing * 0.94).toFixed(2)),
+      translateY: Number((absOffset * absOffset * 16).toFixed(2)),
+      scale: Number((1 - absOffset * 0.1).toFixed(4)),
+      rotateY: Number(clamp(-signedOffset * 12 + bankLean, -24, 24).toFixed(2)),
+      rotateZ: Number((signedOffset * 2.2).toFixed(2)),
+      opacity: Number((1 - absOffset * 0.2).toFixed(4)),
+      blurPx: Number((Math.max(0, absOffset - 0.65) * 1.4).toFixed(2)),
+      brightness: Number((1 - absOffset * 0.12).toFixed(3)),
+      zIndex: Math.round(30 - absOffset * 10),
+      isInteractive: true,
+      isActive: absOffset < 0.35
+    };
+  }
+
+  const offset = computeCircularOffset(itemIndex, virtualPos, total);
+  const absOffset = Math.abs(offset);
+  const half = total / 2;
+
+  // Fan cards along a pronounced 3D horizontal circular arc
+  const compressedOffset = offset * (1 - Math.min(absOffset, 2.5) * 0.055);
+  const translateX = compressedOffset * spacing;
+  const translateY = Math.min(absOffset * absOffset * 18, 86);
+  const scale = clamp(1 - absOffset * 0.108, 0.72, 1);
+  const rotateY = clamp(-offset * 12.5 + bankLean, -28, 28);
+  const rotateZ = clamp(offset * 2.1 - bankLean * 0.25, -6, 6);
+
+  // Subtle depth-of-field blur & dimming on flanking/receding cards
+  const blurPx = absOffset <= 0.4 ? 0 : clamp((absOffset - 0.4) * 1.25, 0, 2.8);
+  const brightness = clamp(1 - absOffset * 0.11, 0.74, 1);
+
+  // Fade smoothly to 0 strictly before the backside wrap seam `half`
+  const visibleLimit = Math.min(2.18, half - 0.08);
+  const fadeStart = Math.max(1.05, visibleLimit - 0.42);
+  let opacity: number;
+
+  if (absOffset <= 1) {
+    opacity = 1 - absOffset * 0.18;
+  } else if (absOffset <= fadeStart) {
+    const t = (absOffset - 1) / Math.max(fadeStart - 1, 0.001);
+    opacity = 0.82 - t * 0.38;
+  } else if (absOffset < visibleLimit) {
+    const t = (absOffset - fadeStart) / Math.max(visibleLimit - fadeStart, 0.001);
+    opacity = 0.44 * (1 - t);
+  } else {
+    opacity = 0;
+  }
+
+  const zIndex = Math.max(0, Math.round(30 - absOffset * 10));
+
+  return {
+    offset: Number(offset.toFixed(4)),
+    translateX: Number(translateX.toFixed(2)),
+    translateY: Number(translateY.toFixed(2)),
+    scale: Number(scale.toFixed(4)),
+    rotateY: Number(rotateY.toFixed(2)),
+    rotateZ: Number(rotateZ.toFixed(2)),
+    opacity: Number(clamp(opacity, 0, 1).toFixed(4)),
+    blurPx: Number(blurPx.toFixed(2)),
+    brightness: Number(brightness.toFixed(3)),
+    zIndex,
+    isInteractive: opacity > 0.12,
+    isActive: absOffset < 0.35
+  };
+}
+
+
 
 
 
